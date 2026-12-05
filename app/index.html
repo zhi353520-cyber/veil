@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="veil-release" content="0.3.0">
+<meta name="theme-color" content="#eef0f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>VÉIL. — 私人影像工作室</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./assets/icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script src="./ui.mjs" type="module"></script>
+</head>
+<body>
+<header class="masthead">
+  <button id="brand" class="wordmark" aria-label="VÉIL. 首页">VÉIL<span>.</span></button>
+  <div class="mast-right">
+    <span class="device-status"><i></i> 本地工作室</span>
+    <button id="settings" class="icon-button" aria-label="设置"></button>
+  </div>
+</header>
+<main id="home" class="home">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="glass-art" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero-content">
+      <p class="hero-kicker"><span></span> 私人影像工作室</p>
+      <h1 id="hero-title">Beauty in<br><em>subtlety.</em></h1>
+      <p class="hero-zh">美，藏于细微之处。</p>
+      <div class="hero-actions">
+        <button id="import" class="button primary"><span data-icon="import"></span>导入照片<span class="action-arrow" data-icon="diagonal"></span></button>
+        <button id="collage" class="button secondary"><span data-icon="collage"></span>自由拼贴</button>
+      </div>
+    </div>
+    <span class="version">V0.3.0</span>
+  </section>
+  <section class="recents" aria-labelledby="recent-title">
+    <div class="section-head"><h2 id="recent-title">最近编辑</h2><span id="recent-count"></span></div>
+    <div id="recent-list"></div>
+  </section>
+</main>
+<main id="workbench" class="workbench" hidden>
+  <div class="editor-top">
+    <div class="editor-start"><button id="back" class="icon-button" aria-label="返回"></button><div><strong id="project-name"></strong><small id="save-state" role="status"></small></div></div>
+    <div class="editor-actions">
+      <button id="undo" class="icon-button" aria-label="撤销"></button>
+      <button id="redo" class="icon-button" aria-label="重做"></button>
+      <button id="hold" class="icon-button" aria-label="长按查看原图"></button>
+      <button id="history" class="icon-button optional-icon" aria-label="编辑历史"></button>
+      <button id="export" class="button primary"><span data-icon="save"></span>导出</button>
+    </div>
+  </div>
+  <div class="editing-grid">
+    <section class="viewer">
+      <div id="stage" class="stage">
+        <canvas id="preview" aria-label="当前图像预览"></canvas>
+        <canvas id="original" aria-label="原图对比" hidden></canvas>
+        <div id="compare-line" hidden></div>
+        <svg id="mask-guide" aria-hidden="true" hidden><polyline></polyline></svg>
+        <p id="empty-canvas" hidden>添加照片以开始拼贴</p>
+      </div>
+      <div class="viewer-footer">
+        <span id="dimensions"></span>
+        <div>
+          <button id="fit" class="icon-button" aria-label="重置预览缩放"></button>
+          <button id="fullscreen" class="icon-button" aria-label="全屏预览" aria-pressed="false"></button>
+          <button id="compare" class="icon-button" aria-label="滑动对比" aria-pressed="false"></button>
+        </div>
+      </div>
+      <input id="comparison" type="range" min="0" max="100" value="50" aria-label="拖动分隔线对比原图" hidden>
+    </section>
+    <aside class="tools">
+      <div class="tool-details">
+        <div id="panel" class="panel"></div>
+      </div>
+      <div class="tool-dock">
+        <nav id="tabs" class="tabs" aria-label="编辑工具"></nav>
+        <button id="panel-toggle" class="icon-button" aria-controls="panel" aria-expanded="true" aria-label="收起参数面板"></button>
+      </div>
+    </aside>
+  </div>
+</main>
+<input id="photo-picker" type="file" accept="image/*" hidden>
+<input id="calibration-picker" type="file" accept=".json,application/json" hidden>
+<input id="catalog-picker" type="file" accept=".json,application/json" hidden>
+<dialog id="camera-dialog" aria-labelledby="camera-title">
+  <h2 id="camera-title">相机</h2>
+  <div class="camera-stage">
+    <video id="camera-video" autoplay playsinline muted></video>
+    <div id="camera-grid" class="camera-grid" aria-hidden="true"></div>
+  </div>
+  <p id="camera-status" role="status">正在启动相机…</p>
+  <p>拍人像时可先退一步，再调整构图。把脸放在画面中央附近，可减少近距离和画面边缘造成的透视差异。</p>
+  <div class="controls">
+    <button id="camera-facing" class="choice" type="button">切换前后摄像头</button>
+    <button id="camera-flip" class="choice" type="button" aria-pressed="true">预览镜像</button>
+    <button id="camera-guide" class="choice" type="button" aria-pressed="true">构图网格</button>
+  </div>
+  <div class="dialog-buttons">
+    <button id="camera-close" class="button secondary" type="button">关闭相机</button>
+    <button id="camera-shutter" class="button primary" type="button" disabled>拍照并编辑</button>
+  </div>
+</dialog>
+<dialog id="dialog"><div id="dialog-content"></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

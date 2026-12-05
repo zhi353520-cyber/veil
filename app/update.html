@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>VÉIL. · 更新离线资源</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./update.mjs" type="module"></script>
+</head>
+<body>
+<main class="home">
+  <p class="wordmark">VÉIL.</p>
+  <h1>更新离线资源</h1>
+  <p>先保存并退出其他 VÉIL. 窗口。此操作会重新注册离线资源，保留原片、草稿和编辑历史。</p>
+  <button type="button" class="button primary" id="refresh-cache">重新准备离线资源</button>
+  <p id="refresh-status" role="status"></p>
+  <a id="refresh-open" href="./" hidden>重新打开 VÉIL.</a>
+</main>
+</body>
+</html>
