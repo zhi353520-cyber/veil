@@ -99,3 +99,81 @@ test(engine+' creative template, real local photo layers, edited player, 4000 px
     assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);
   }finally{await browser.close();await origin.stop();}
 });
+test(engine+' offline Smart Cut, transparent PNG, private collection, backup, isolation and reopened canvas',async()=>{
+  const origin=await startStaticOrigin({prefix:'/veil/'});
+  const browser=await launch();
+  try{
+    const context=await browser.newContext({viewport:profile.viewport,isMobile:true,hasTouch:true,acceptDownloads:true});
+    const outbound=[];
+    context.on('request',req=>{
+      if(/^https?:/.test(req.url())&&(new URL(req.url()).origin!==new URL(origin.url).origin||req.method()!=='GET'))outbound.push(req.url());
+    });
+    context.setDefaultTimeout(9000);
+    let page=await context.newPage();
+    await page.goto(origin.url);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    const source=Buffer.from(await page.evaluate(async()=>{
+      const c=document.createElement('canvas');c.width=180;c.height=120;
+      const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,180,120);
+      ctx.fillStyle='#342743';ctx.fillRect(17,22,50,64);ctx.fillStyle='#fff';ctx.fillRect(29,45,25,24);
+      ctx.fillStyle='#23426e';ctx.beginPath();ctx.arc(130,60,24,0,Math.PI*2);ctx.fill();
+      const b=await new Promise(resolve=>c.toBlob(resolve,'image/png'));return Array.from(new Uint8Array(await b.arrayBuffer()));
+    }));
+    const isolated=await browser.newContext();
+    isolated.setDefaultTimeout(9000);
+    const separate=await isolated.newPage();await separate.goto(origin.url);
+    await separate.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await origin.stop();
+    await page.close();page=await context.newPage();await page.goto(origin.url);
+    await button(page,'素材库').click();
+    await page.getByLabel('搜索素材').fill('马眼');
+    await button(page,'马眼切割').waitFor();
+    assert.equal(await page.locator('.material-gallery canvas').count(),1);
+    await button(page,'收藏 马眼切割').click();
+    await button(page,'取消收藏 马眼切割').waitFor();
+    await button(page,'Smart Cut').click();
+    await page.locator('#dialog input[type=file]').setInputFiles({name:'offline-art.png',mimeType:'image/png',buffer:source});
+    await page.getByText(/2 个输出区域/).waitFor();
+    const alpha=await page.locator('.cut-preview').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,0,1,1).data));
+    assert.equal(alpha[3],0);
+    await button(page,'区域 1').click();
+    const out=await download(page,'导出透明 PNG');
+    assert.equal(out.readUInt32BE(12),0x49484452);
+    const sample=await page.evaluate(async base64=>{
+      const img=new Image();img.src='data:image/png;base64,'+base64;await img.decode();
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      return [ctx.getImageData(0,0,1,1).data[3],Array.from(ctx.getImageData(23,35,1,1).data)];
+    },out.toString('base64'));
+    assert.deepEqual(sample,[0,[255,255,255,255]]);
+    await button(page,'区域 1').click();
+    await button(page,'保存到私人素材库').click();
+    await page.getByText('已保存 2 个私人素材。').waitFor();
+    await button(page,'返回素材库').click();
+    await button(page,'offline-art-01.png').waitFor();
+    await button(page,'新建合集').click();
+    await page.getByLabel('合集名称').fill('离线样图');await button(page,'保存合集').click();
+    await page.getByLabel('素材合集').selectOption('');
+    await button(page,'offline-art-01.png').click();
+    const collection=await page.getByLabel('移动素材至合集').locator('option').filter({hasText:'离线样图'}).getAttribute('value');
+    await page.getByLabel('移动素材至合集').selectOption(collection);
+    await button(page,'移动选中素材').click();
+    await page.getByText('素材已移动。',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('素材合集').inputValue(),collection);
+    await button(page,'offline-art-01.png').click();
+    await button(page,'使用所选素材作封面').click();
+    await page.getByRole('img',{name:'合集封面'}).waitFor();
+    const backup=await download(page,'备份素材库');
+    const json=JSON.parse(backup);
+    assert.equal(json.items.length,2);assert.equal(json.collections.length,1);
+    await button(separate,'素材库').click();await button(separate,'私人素材').click();
+    await separate.getByText(/0 项本机素材/).waitFor();
+    await separate.locator('#dialog input[type=file]').nth(1).setInputFiles({name:'backup.json',mimeType:'application/json',buffer:backup});
+    await separate.getByText('已合并 2 项素材。').waitFor();
+    await button(page,'offline-art-01.png').click();await button(page,'添加选中素材').click();
+    await button(page,'offline-art-01.png').waitFor();await saved(page);
+    await button(page,'返回').click();await page.reload();
+    await page.getByRole('button',{name:/^素材画布/}).click();
+    await button(page,'offline-art-01.png').waitFor();
+    assert.deepEqual(outbound,[]);
+  }finally{await browser.close();await origin.stop();}
+});

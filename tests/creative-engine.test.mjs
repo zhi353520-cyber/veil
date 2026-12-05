@@ -59,3 +59,33 @@ test('social grid has numbered non-overlapping square regions and a well-formed 
   assert.equal(zip.readUInt16LE(zip.length-12),2);
   assert.equal(zip.readUInt32LE(zip.readUInt32LE(zip.length-6)),0x02014b50);
 });
+
+import {recoverAlpha,splitComponents,gridBoxes} from '../app/smart-cut.mjs';
+import {ARTWORK} from '../app/artwork.mjs';
+
+test('edge-connected white is removed, enclosed white artwork and translucent rims are preserved',()=>{
+  const width=40,height=30,data=new Uint8ClampedArray(width*height*4).fill(255);
+  function rect(x,y,w,h,color){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)data.set(color,4*(j*width+i));}
+  rect(4,4,9,13,[30,36,40,255]);rect(6,7,5,4,[255,255,255,255]);rect(13,6,1,5,[210,212,209,128]);
+  rect(23,8,9,11,[51,45,38,255]);
+  const result=recoverAlpha(data,width,height,{background:'auto',tolerance:28,softness:32,edge:2});
+  const alpha=(x,y)=>result.data[(y*width+x)*4+3];
+  assert.equal(result.mode,'white');assert.equal(alpha(0,0),0);assert.equal(alpha(7,8),255);
+  assert.ok(alpha(13,8)>0&&alpha(13,8)<128);
+  assert.equal(splitComponents(result.data,width,height,{join:3}).length,2);
+  assert.equal(gridBoxes(result.data,width,height,2,3,true).length,6);
+  assert.equal(ARTWORK.length,66);
+  assert.equal(new Set(ARTWORK.map(item=>item.id)).size,ARTWORK.length);
+});
+
+test('dark paper removal preserves an enclosed black detail',()=>{
+  const w=24,h=24,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const border=x===6||x===17||y===6||y===17;
+    const ink=x>=6&&x<=17&&y>=6&&y<=17&&border?230:0;
+    data.set([ink,ink,ink,255],(y*w+x)*4);
+  }
+  const result=recoverAlpha(data,w,h);
+  assert.equal(result.mode,'black');
+  assert.equal(result.data[3],0);assert.equal(result.data[(10*w+10)*4+3],255);
+});

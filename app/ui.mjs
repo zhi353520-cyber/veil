@@ -1,3 +1,4 @@
+import {createLibraryUI} from './library-ui.mjs';
 import {FAMILIES,PLAYERS,makePlayer,designCollage,customTemplate,applyCustomTemplate,gridPlan,independentCell} from './creative.mjs';
 import {zipImages} from './zip.mjs';
 import {watchUpdates} from './updates.mjs';
@@ -878,6 +879,21 @@ function showGridExport(){
 for(const [id,handler] of [['creative-templates',()=>showCreative()],['creative-inspiration',()=>showCreative(true)],
   ['creative-grid',showGrid],['creative-player',showPlayers]])$(id).onclick=()=>{if(!loading&&!project)handler();};
 
+const library=createLibraryUI({el,button,field,select,number,controls,notice,report,showDialog,closeDialog,
+  dialogActions,downloadFile,active:()=>!!project,openCanvas:()=>createCreative('素材画布',()=>{}),
+  appendFiles:importPhotos,readSetting,writeSetting,onClose:callback=>$('dialog').addEventListener('close',callback),
+  appendStock:items=>{
+    const available=32-project.edit.layers.length;
+    if(!available){notice('当前画布图层已满。');return;}
+    action('添加内置素材',edit=>{
+      for(const item of items.slice(0,available)){
+        const layer={...makeExtraLayer('artwork',''),artwork:item.id,name:item.name,window:[1,1],
+          scale:.38,x:.41+edit.layers.length%4*.077,y:.43+edit.layers.length%4*.063};
+        edit.layers.push(layer);selected=layer.id;
+      }
+    });
+  }});
+$('creative-library').onclick=()=>{if(!loading&&!project)library.showLibrary();};
 function layoutPanel(panel,edit){
   heading(panel,'COLLAGE STUDIO','拼贴画布');
   controls(panel,...[...RATIOS,'自定义'].map(r=>choice(r,edit.ratio===r,()=>action('画布比例 · '+r,e=>e.ratio=r))));
@@ -928,14 +944,14 @@ function updateLayer(label,update){
 function layersPanel(panel,edit){
   heading(panel,'COLLAGE STUDIO','自由拼贴');
   controls(panel,button('添加照片',()=>choosePhotos(true),'button primary'),button('添加文字',()=>addLayer('text','文字')));
-  controls(panel,button('音乐播放器',showPlayers));
+  controls(panel,button('音乐播放器',showPlayers),button('素材库',()=>library.showLibrary()));
   const stock=select(MATERIALS.slice(1).map(name=>[name,name]),'透明玻璃');
   stock.setAttribute('aria-label','素材类型');
   controls(panel,stock,button('添加素材',()=>addLayer('material',stock.value)));
   const list=el('div',undefined,'layers');
   panel.append(list);
   for(const layer of [...edit.layers].reverse()){
-    const name=layer.kind==='text'?layer.text||'文字':layer.kind==='material'?layer.material:layer.kind==='player'?PLAYERS[layer.style]:layer.kind==='motif'?'版面装饰':assets.get(layer.asset)?.name??'照片占位';
+    const name=layer.kind==='text'?layer.text||'文字':layer.kind==='material'?layer.material:layer.kind==='player'?PLAYERS[layer.style]:layer.kind==='motif'?'版面装饰':layer.kind==='artwork'?layer.name:assets.get(layer.asset)?.name??'照片占位';
     list.append(choice((layer.locked?'已锁定 · ':'')+(layer.hidden?'已隐藏 · ':'')+name,selected===layer.id,()=>{
       stopMask();selected=layer.id;sync();
     }));
@@ -1019,6 +1035,11 @@ function layersPanel(panel,edit){
     const materials=layer.kind==='material'?MATERIALS.slice(1):MATERIALS;
     field(actions,layer.kind==='material'?'素材':'照片装饰',select(materials.map(name=>[name,name]),layer.material??'无')).onchange=e=>
       updateLayer('选择材质',()=>layer.material=e.target.value);
+  }
+  if(layer.kind==='artwork'||layer.kind==='motif'){
+    const tint=el('input');tint.type='color';tint.value=layer.tint??'#a8a7b1';
+    field(actions,'素材颜色',tint).onchange=()=>updateLayer('素材变色',()=>layer.tint=tint.value);
+    if(layer.kind==='artwork'&&layer.tint)controls(actions,button('恢复原色',()=>updateLayer('恢复素材原色',()=>delete layer.tint)));
   }
   if(!layer.kind){
     field(actions,'遮罩',select([['rect','矩形'],['ellipse','椭圆'],['torn','撕纸边缘'],...(layer.mask?[['polygon','手绘']]:[])],layer.shape)).onchange=e=>

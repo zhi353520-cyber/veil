@@ -1,3 +1,4 @@
+import {drawArtwork} from './artwork.mjs';
 import {drawMotif,drawPlayer} from './creative-render.mjs';
 import {FONTS,layerDimensions,photoWindow} from './collage.mjs';
 import {collageSize,effectiveColor,photoPlan,DEFAULT_PHOTO} from './model.mjs';
@@ -419,6 +420,7 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
       ctx.shadowOffsetX=size*.10;
     }
     if(layer.kind==='text')drawText(ctx,layer,w,h);
+    else if(layer.kind==='artwork')drawArtwork(ctx,layer.artwork,w,h,layer.tint);
     else if(layer.kind==='motif')drawMotif(ctx,layer,w,h);
     else if(layer.kind==='player')drawPlayer(ctx,layer,assets.get(layer.cover),w,h);
     else if(layer.kind==='material')drawMaterial(ctx,layer.material,w,h);

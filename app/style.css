@@ -122,3 +122,19 @@ body.editing .masthead{display:none}
 .creative-preview canvas{width:100%;height:auto;object-fit:contain;background:#dedddb;display:block;max-height:14rem;}
 @font-face{font-family:Veil Gothic;src:url('./vendor/fonts/unifrakturmaguntia.woff2') format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:Veil Script;src:url('./vendor/fonts/caveat.woff2') format('woff2');font-weight:400;font-display:swap}
+
+.material-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.6rem 0;}
+.material-tile{display:grid;gap:.25rem;align-content:start;min-width:0;}
+.material-tile .choice{display:grid;gap:.25rem;font-size:.74rem;padding:.35rem;line-height:1.25;text-align:left;}
+.material-tile canvas,.material-tile img,.cut-preview{
+  background:#e7e6e5;
+  background-image:conic-gradient(#f6f5f4 25%,transparent 0 50%,#f6f5f4 0 75%,transparent 0);
+  background-size:16px 16px;
+}
+.material-tile canvas,.material-tile img{display:block;width:100%;aspect-ratio:1;object-fit:contain;}
+.collection-fave{min-height:36px;border:0;background:transparent;font:inherit;font-size:.75rem;}
+.collection-cover{width:64px;height:64px;object-fit:contain;float:right;}
+.cut-preview{display:block;max-width:100%;max-height:38vh;object-fit:contain;margin:.5rem auto;}
+.cut-preview[hidden]{display:none;}
+.cut-boxes,.crop-fields{display:flex;flex-wrap:wrap;gap:.35rem;}
+.crop-fields .field{flex:1 1 40%;}
