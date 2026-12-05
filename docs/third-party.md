@@ -11,3 +11,13 @@
 许可证位于 `app/vendor/licenses/`。原始上游可在开源仓库查看和复现。 [exifr](https://github.com/MikeKovarik/exifr) · [face-api](https://github.com/vladmandic/face-api) · [TensorFlow.js](https://github.com/tensorflow/tfjs) · [Fontsource](https://github.com/fontsource/font-files)
 
 `tests/fixtures/nasa-astronaut.jpg` 是 NASA 公共领域的 Eileen Collins 照片，从 scikit-image 数据夹转换为 JPEG，仅供真实模型回归测试，未部署到应用目录。 [scikit-image fixture](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/data/astronaut.png)
+
+## V0.4 新增素材及字体
+
+| 资源 | 来源、范围及许可 |
+| --- | --- |
+| 66 项内置素材、28 套创意模板、7 种播放器 | VÉIL. 项目原创代码绘制的装饰与布局。无第三方图片、截图、品牌商标或音乐文件。素材图形源在 `app/artwork.mjs`。播放器为可导出的平面设计。 |
+| Caveat | Google Fonts v23 拉丁 WOFF2，SIL OFL 1.1，许可文件为 `app/vendor/licenses/caveat.txt`。中文回退至设备字体。 |
+| UnifrakturMaguntia | Google Fonts v22 拉丁 WOFF2，SIL OFL 1.1，许可文件为 `app/vendor/licenses/unifrakturmaguntia.txt`。中文回退至设备字体。 |
+
+[Caveat 上游](https://github.com/google/fonts/tree/main/ofl/caveat) · [UnifrakturMaguntia 上游](https://github.com/google/fonts/tree/main/ofl/unifrakturmaguntia) · [SIL OFL 1.1](https://openfontlicense.org/)

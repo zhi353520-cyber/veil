@@ -165,3 +165,11 @@ export function gridBoxes(data,width,height,rows,columns,auto=false){
   }
   return result;
 }
+
+export function extractRegions(input,width,height,{mode,rows,columns,autoGrid,join,...alpha}){
+  const result=recoverAlpha(input,width,height,alpha);
+  const boxes=mode==='grid'?gridBoxes(result.data,width,height,rows,columns,autoGrid):
+    mode==='components'?splitComponents(result.data,width,height,{join,minPixels:Math.max(6,width*height/80000)}):
+      [{x:0,y:0,width,height}];
+  return {...result,boxes};
+}

@@ -265,7 +265,10 @@ class PhotoRenderer {
 }
 
 let renderer;
-export function releaseRenderer() { renderer?.release(); }
+export function releaseRenderer() {
+  renderer?.release();
+  if(shadowCanvas)shadowCanvas.width=shadowCanvas.height=1;
+}
 export function outputSize(project,assets) {
   if (project.type==='collage') return collageSize(project.edit);
   const img=assets.get(project.asset);
@@ -401,6 +404,37 @@ function photoOutline(ctx,layer,w,h){
   }else ctx.rect(-w/2,-h/2,w,h);
 }
 
+let shadowCanvas;
+function drawPhotoPixels(ctx,photo,layer,w,h,exporting){
+  ctx.save();
+  photoOutline(ctx,layer,w,h);ctx.clip('evenodd');
+  ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
+  if(photo){
+    const input=exporting?photo.image:collageSource(photo);
+    const inputWidth=exporting?photo.width:input.width,inputHeight=exporting?photo.height:input.height;
+    const [sx,sy,sw,sh]=photoWindow(layer,inputWidth,inputHeight,w,h);
+    ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
+  }else{
+    ctx.fillStyle='#7c899a68';ctx.fillRect(-w/2,-h/2,w,h);
+    ctx.fillStyle='#f8fbff8a';ctx.fillRect(-w*.31,h*.23,w*.62,Math.max(1,h*.015));
+  }
+  if(layer.material==='透明玻璃')drawMaterial(ctx,layer.material,w,h,true);
+  ctx.restore();
+}
+
+function drawShadowedPhoto(ctx,photo,layer,w,h,exporting){
+  // Composite the existing alpha and irregular crop before the shadow is cast.
+  // Shadow rendering uses an intermediate raster only when the effect is active.
+  shadowCanvas??=document.createElement('canvas');
+  const scale=Math.min(1,3072/Math.max(w,h));
+  const width=Math.max(1,Math.ceil(w*scale)),height=Math.max(1,Math.ceil(h*scale));
+  shadowCanvas.width=width;shadowCanvas.height=height;
+  const buffer=shadowCanvas.getContext('2d');
+  buffer.translate(width/2,height/2);
+  drawPhotoPixels(buffer,photo,layer,width,height,exporting);
+  ctx.drawImage(shadowCanvas,-w/2,-h/2,w,h);
+}
+
 function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=false}={}){
   ctx.fillStyle=edit.bg;
   ctx.fillRect(0,0,width,height);
@@ -431,24 +465,9 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
         ctx.fillRect(-w/2-border,-h/2-border,w+2*border,h+3*border);
       }
       if(layer.material==='撕纸')drawMaterial(ctx,'撕纸',w*1.13,h*1.12);
-      if(layer.shadow>0){
-        photoOutline(ctx,layer,w,h);ctx.fillStyle='#27252a';ctx.fill('evenodd');ctx.shadowColor='transparent';
-      }
-      ctx.save();
-      photoOutline(ctx,layer,w,h);ctx.clip('evenodd');
-      ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
-      if(photo){
-        const input=exporting?photo.image:collageSource(photo);
-        const inputWidth=exporting?photo.width:input.width,inputHeight=exporting?photo.height:input.height;
-        const [sx,sy,sw,sh]=photoWindow(layer,inputWidth,inputHeight,w,h);
-        ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
-      }
-      else {
-        ctx.fillStyle='#7c899a68';ctx.fillRect(-w/2,-h/2,w,h);
-        ctx.fillStyle='#f8fbff8a';ctx.fillRect(-w*.31,h*.23,w*.62,Math.max(1,h*.015));
-      }
-      if(layer.material==='透明玻璃')drawMaterial(ctx,layer.material,w,h,true);
-      ctx.restore();
+      if(layer.shadow>0)drawShadowedPhoto(ctx,photo,layer,w,h,exporting);
+      else drawPhotoPixels(ctx,photo,layer,w,h,exporting);
+      ctx.shadowColor='transparent';
       if(['胶带','边框','胶片边框'].includes(layer.material))drawMaterial(ctx,layer.material,w,h,true);
       if(layer.stroke>0){
         photoOutline(ctx,layer,w,h);ctx.strokeStyle=layer.strokeColor??'#f7f3ec';

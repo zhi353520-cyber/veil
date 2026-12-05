@@ -24,6 +24,7 @@ const APP=[
   "./library.mjs",
   "./library-ui.mjs",
   "./smart-cut.mjs",
+  "./smart-cut-worker.mjs",
   "./creative-render.mjs",
   "./zip.mjs",
   "./portrait.mjs",

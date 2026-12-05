@@ -1,7 +1,7 @@
 import {ARTWORK,drawArtwork} from './artwork.mjs';
 import {IMAGE_TYPES,listLibrary,listCollections,putCollection,updateLibraryItem,storeLibrary,libraryFile,removeCollection,
   removeLibraryItems,backupLibrary,restoreLibrary} from './library.mjs';
-import {estimateBackground,recoverAlpha,splitComponents,gridBoxes,combineBoxes,clampBox} from './smart-cut.mjs';
+import {extractRegions,combineBoxes,clampBox} from './smart-cut.mjs';
 import {decodePhoto,encodeCanvas} from './image.mjs';
 import {zipImages} from './zip.mjs';
 
@@ -12,9 +12,9 @@ const downloadName='VEIL-私人素材库.json';
 export function createLibraryUI(ui){
   const {el,button,field,select,number,controls,notice,report,showDialog,closeDialog,dialogActions,downloadFile,
     active,openCanvas,appendFiles,appendStock,readSetting,writeSetting}=ui;
-  let session=0,activeURLs=[],stockFavorites=[];
+  let session=0,activeURLs=[],stockFavorites=[],worker;
   function clear(){
-    session++;
+    session++;worker?.terminate();worker=null;
     for(const url of activeURLs)URL.revokeObjectURL(url);
     activeURLs=[];
   }
@@ -59,7 +59,7 @@ export function createLibraryUI(ui){
       const query=field(body,'搜索素材',el('input'));query.type='search';
       const favorites=el('input');favorites.type='checkbox';field(body,'只看收藏',favorites);
       body.append(tools,options,list);
-      let category=null;
+      let category=null,limit=24;
       const run=task=>async()=>{
         try{await task();}catch(error){report(error);}
       };
@@ -90,7 +90,7 @@ export function createLibraryUI(ui){
           if(!stock&&collection&&item.collection!==collection)return false;
           return (item.name+' '+(item.category??'')).toLowerCase().includes(search);
         });
-        for(const item of groups){
+        for(const item of groups.slice(0,limit)){
           const card=el('div',undefined,'material-tile');
           const selectTile=button(item.name,()=>{
             if(chosen.has(item.id))chosen.delete(item.id);else chosen.add(item.id);
@@ -120,11 +120,12 @@ export function createLibraryUI(ui){
           card.append(selectTile,star);list.append(card);
         }
         if(!groups.length)list.append(el('p','没有符合条件的素材。'));
+        else if(groups.length>limit)list.append(button('显示更多素材',()=>{limit+=24;draw();}));
       };
 
       if(stock){
         category=field(tools,'素材分类',select([['','全部'],...[...new Set(ARTWORK.map(item=>item.category))].map(name=>[name,name])],''));
-        category.onchange=draw;
+        category.onchange=()=>{limit=24;draw();};
       }else{
         const group=field(tools,'素材合集',select([['','全部素材'],...collections.map(item=>[item.id,item.name])],collection));
         group.onchange=()=>showLibrary('private',group.value);
@@ -189,7 +190,7 @@ export function createLibraryUI(ui){
           if(estimate?.quota)status.textContent+=' · 本站约剩 '+bytes(Math.max(0,estimate.quota-(estimate.usage??0)));
         }).catch(()=>{});
       }
-      query.oninput=favorites.onchange=draw;draw();
+      query.oninput=favorites.onchange=()=>{limit=24;draw();};draw();
     }catch(error){report(error);}
   }
 
@@ -242,21 +243,41 @@ export function createLibraryUI(ui){
 
     function process(){
       if(!input||current!==session)return;
-      try{
-        const width=input.width,height=input.height;
-        const get=(el,min,max)=>Math.min(max,Math.max(min,Math.round(Number(el.value)||0)));
-        const result=recoverAlpha(input.data,width,height,{background:background.value,tolerance:get(tolerance,0,120),
-          softness:get(softness,0,120),edge:get(edge,0,6),invert:invert.checked,decontaminate:purify.checked});
-        work=new ImageData(result.data,width,height);
-        if(mode.value==='grid')boxes=gridBoxes(result.data,width,height,get(rows,1,8),get(cols,1,8),autoGrid.checked);
-        else if(mode.value==='components')boxes=splitComponents(result.data,width,height,{join:get(join,0,80),minPixels:Math.max(6,width*height/80000)});
-        else boxes=[{x:0,y:0,width,height}];
-        selected.clear();
+      const {width,height,data}=input;
+      const id=++renderGeneration;
+      status.textContent='正在本机提取…';
+      run.disabled=true;
+      const get=(el,min,max)=>Math.min(max,Math.max(min,Math.round(Number(el.value)||0)));
+      const options={mode:mode.value,background:background.value,tolerance:get(tolerance,0,120),
+        softness:get(softness,0,120),edge:get(edge,0,6),invert:invert.checked,decontaminate:purify.checked,
+        rows:get(rows,1,8),columns:get(cols,1,8),autoGrid:autoGrid.checked,join:get(join,0,80)};
+      const finish=result=>{
+        if(current!==session||id!==renderGeneration)return;
+        run.disabled=false;work=new ImageData(result.data,width,height);
+        boxes=result.boxes;selected.clear();
         const found=result.mode==='white'?'已识别白底':result.mode==='black'?'已识别黑底':'保留原背景或透明度';
-        status.textContent=found+' · '+width+' × '+height+' px'+(boxes.length===1&&boxes[0].width>=width*.94&&mode.value==='components'?
+        status.textContent=found+' · '+width+' × '+height+' px'+(boxes.length===1&&boxes[0].width>=width*.94&&options.mode==='components'?
           ' · 图像可能是单一区域，可改用网格或手动划分。':'');
         redraw();
-      }catch(error){report(error);}
+      };
+      const fallback=()=>{
+        if(current!==session||id!==renderGeneration)return;
+        try{finish(extractRegions(data,width,height,options));}
+        catch(error){run.disabled=false;report(error);}
+      };
+      try{
+        worker??=new Worker(new URL('./smart-cut-worker.mjs',import.meta.url),{type:'module'});
+        worker.onmessage=event=>{
+          if(event.data.id!==id)return;
+          if(event.data.error)fallback();else finish(event.data.result);
+        };
+        worker.onerror=()=>{
+          worker?.terminate();worker=null;
+          fallback();
+        };
+        const transferable=data.slice();
+        worker.postMessage({id,data:transferable,width,height,options},[transferable.buffer]);
+      }catch{fallback();}
     }
 
     function redraw(){
@@ -311,12 +332,12 @@ export function createLibraryUI(ui){
           all.forEach(btn=>btn.disabled=true);run.disabled=true;fileInput.disabled=true;
           try{
             const result=[];
-            const target=indices.length?indices.map(i=>boxes[i]):boxes.slice();
+            const target=indices.length?indices.map(i=>boxes[i]):boxes.slice(),snapshot=work;
             const crop=el('canvas');
             for(const [i,box] of target.entries()){
               if(current!==session)return;
               crop.width=box.width;crop.height=box.height;
-              crop.getContext('2d').putImageData(work,-box.x,-box.y);
+              crop.getContext('2d').putImageData(snapshot,-box.x,-box.y);
               const blob=await encodeCanvas(crop,'image/png');
               result.push(new File([blob],filename+'-'+String(i+1).padStart(2,'0')+'.png',{type:'image/png'}));
             }

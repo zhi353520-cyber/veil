@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><title>VEIL local evaluation</title>
+<script type="module">
+import {FilesetResolver,InteractiveSegmenter,ImageSegmenter} from './runtime/vision_bundle.mjs';
+const size=320;
+function canvas(){const c=document.createElement('canvas');c.width=c.height=size;return c;}
+const astronaut=new Image();astronaut.src='./astronaut.jpg';await astronaut.decode();
+function fixtures(){
+  function synthetic(name,paint,bg,point){
+    const image=canvas(),mask=canvas(),ctx=image.getContext('2d'),mk=mask.getContext('2d');
+    bg(ctx);paint(ctx,false);paint(mk,true);
+    return {name,image,mask,point};
+  }
+  const white=ctx=>{ctx.fillStyle='#f6f3ed';ctx.fillRect(0,0,size,size);};
+  const cases=[synthetic('flower',(ctx,mask)=>{
+    ctx.fillStyle=mask?'white':'#6b314e';
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;ctx.beginPath();ctx.ellipse(160+38*Math.cos(a),144+32*Math.sin(a),43,26,a,0,2*Math.PI);ctx.fill();
+    }
+    ctx.fillStyle=mask?'white':'#617e3b';ctx.fillRect(155,136,8,151);
+  },white,[.50,.45]),synthetic('metal-on-busy-background',(ctx,mask)=>{
+    ctx.strokeStyle=mask?'white':'#e6e3dc';ctx.lineWidth=16;ctx.beginPath();ctx.ellipse(164,145,78,52,-.3,0,2*Math.PI);ctx.stroke();
+    ctx.fillStyle=mask?'white':'#cad8ee';ctx.beginPath();ctx.moveTo(164,185);ctx.lineTo(208,217);ctx.lineTo(156,262);ctx.lineTo(131,210);ctx.fill();
+  },ctx=>{
+    for(let i=0;i<144;i++){ctx.fillStyle=['#67542d','#a69795','#33494e','#72695e'][(i*13+i%7)%4];ctx.fillRect(i%12*27,Math.floor(i/12)*27,27,27);}
+  },[.52,.68]),synthetic('pale-object',(ctx,mask)=>{
+    ctx.fillStyle=mask?'white':'#e6dddb';ctx.beginPath();ctx.ellipse(160,160,68,88,.38,0,2*Math.PI);ctx.fill();
+    ctx.strokeStyle=mask?'white':'#e5d8d8';ctx.lineWidth=12;ctx.beginPath();ctx.ellipse(213,165,39,30,-.38,0,2*Math.PI);ctx.stroke();
+  },white,[.48,.49])];
+  const image=canvas();image.getContext('2d').drawImage(astronaut,0,0,size,size);
+  cases.unshift({name:'nasa-portrait-complex-background',image,point:[.54,.27],probes:[[.54,.27],[.02,.05],[.95,.04],[.73,.76]]});
+  return cases;
+}
+function measure(mask,fixture){
+  const output=mask.getAsFloat32Array(),w=mask.width,h=mask.height;
+  const alpha=fixture.mask?.getContext('2d').getImageData(0,0,size,size).data;
+  const probe=fixture.probes?.map(([x,y])=>Number(output[Math.floor(y*h)*w+Math.floor(x*w)].toFixed(3)));
+  let intersection=0,union=0,positive=0;
+  for(let i=0;i<w*h;i++){
+    const predicted=output[i]>=.5;
+    const expected=alpha?.[(Math.min(size-1,Math.floor(i/w/h*size))*size+
+      Math.min(size-1,Math.floor((i%w)/w*size)))*4+3]>125;
+    if(predicted)positive++;
+    if(predicted&&expected)intersection++;
+    if(predicted||expected)union++;
+  }
+  return {coverage:+(positive/(w*h)).toFixed(3),iou:alpha&&union?+(intersection/union).toFixed(3):null,probe};
+}
+window.run=async()=>{
+  const runtime=await FilesetResolver.forVisionTasks('./runtime/wasm');
+  const results={};
+  for(const [key,Segmenter,model] of [['selfie',ImageSegmenter,'selfie'],['interactive',InteractiveSegmenter,'magic']]){
+    try{
+      const start=performance.now();
+      const task=await Segmenter.createFromOptions(runtime,{baseOptions:{modelAssetPath:'./models/'+model+'.tflite',delegate:'CPU'},
+        outputConfidenceMasks:true,outputCategoryMask:false});
+      const initialize=Math.round(performance.now()-start),rows=[];
+      for(const fixture of fixtures()){
+        const t=performance.now();
+        const result=key==='interactive'?task.segment(fixture.image,{keypoint:{x:fixture.point[0],y:fixture.point[1]}}):task.segment(fixture.image);
+        const dt=Math.round(performance.now()-t),masks=result.confidenceMasks;
+        rows.push({name:fixture.name,ms:dt,...measure(masks[key==='selfie'&&masks.length>1?1:0],fixture)});
+        result.close();
+      }
+      task.close();results[key]={initialize,rows};
+    }catch(error){results[key]={error:String(error)};}
+  }
+  return results;
+};
+</script>
