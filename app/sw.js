@@ -1,4 +1,4 @@
-const VERSION='0.3.0';
+const VERSION='0.4.0';
 const scope=new URL(self.registration.scope);
 const CACHE_PREFIX='veil.assets.scope:'+scope.pathname+':';
 const CACHE=CACHE_PREFIX+VERSION;

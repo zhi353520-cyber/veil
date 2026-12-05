@@ -1,15 +1,16 @@
 {
   "name": "veil",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.mjs tests/upgrade.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/upgrade.test.mjs tests/creative-engine.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs",
     "test:upgrade": "node --test tests/upgrade-browser.test.mjs",
     "test:migration": "node --test tests/migration.test.mjs",
     "build:pages": "node scripts/package-pages.mjs",
     "test:privacy": "node --test tests/privacy-browser.test.mjs",
+    "test:creative": "node --test tests/creative-browser.test.mjs",
     "test:release": "node --test tests/release-browser.test.mjs",
     "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory app"
   }

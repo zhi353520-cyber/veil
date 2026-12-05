@@ -15,7 +15,7 @@ test('V0.1 upgrade via the offline resource refresh retains original bytes, edit
   let release=legacy;
   const requests=[];
   const server=await startStaticOrigin({root:()=>release,onRequest:req=>requests.push([
-    req.url,release===legacy?'V0.1':'V0.3'
+    req.url,release===legacy?'V0.1':'V0.4'
   ])});
   try{
     const profile=await mkdtemp(resolve(tmpdir(),'veil-migration-'));
@@ -59,7 +59,7 @@ test('V0.1 upgrade via the offline resource refresh retains original bytes, edit
       context=await launch();
       page=await context.newPage();
       await page.goto(url);
-      assert.equal(await page.locator('.version').innerText(),'V0.3.0',JSON.stringify(requests));
+      assert.equal(await page.locator('.version').innerText(),'V0.4.0',JSON.stringify(requests));
       await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
       const after=await records();
       assert.deepEqual(after,before);
