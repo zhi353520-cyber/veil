@@ -19,6 +19,9 @@ const APP=[
   "./calibration.mjs",
   "./camera.mjs",
   "./collage.mjs",
+  "./creative.mjs",
+  "./creative-render.mjs",
+  "./zip.mjs",
   "./portrait.mjs",
   "./vendor/exifr.mjs",
   "./vendor/face-api.mjs",
@@ -29,7 +32,9 @@ const APP=[
   "./vendor/fonts/cormorant-garamond-italic.woff2",
   "./vendor/fonts/cormorant-garamond.woff2",
   "./vendor/fonts/ibm-plex-mono.woff2",
-  "./vendor/fonts/inter.woff2"
+  "./vendor/fonts/inter.woff2",
+  "./vendor/fonts/caveat.woff2",
+  "./vendor/fonts/unifrakturmaguntia.woff2"
 ];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{

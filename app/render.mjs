@@ -1,3 +1,4 @@
+import {drawMotif,drawPlayer} from './creative-render.mjs';
 import {FONTS,layerDimensions,photoWindow} from './collage.mjs';
 import {collageSize,effectiveColor,photoPlan,DEFAULT_PHOTO} from './model.mjs';
 
@@ -326,18 +327,35 @@ function drawMaterial(ctx,material,w,h,decoration=false){
 
 function drawText(ctx,layer,w,h){
   const fontSize=w*(layer.fontSize??.16);
-  const lineHeight=fontSize*1.13;
+  const lineHeight=fontSize*(layer.lineHeight??1.13);
+  const tracking=(layer.tracking??0)*fontSize;
   ctx.font=fontSize+'px '+(FONTS[layer.font]??FONTS['简洁无衬线']);
   ctx.textAlign=layer.align??'center';
   ctx.textBaseline='middle';
-  ctx.fillStyle=layer.ink??'#2f3845';
+  const align=ctx.textAlign;
+  const ink=layer.ink??'#2f3845';
+  const stretchX=layer.stretchX??1,stretchY=layer.stretchY??1;
+  ctx.beginPath();ctx.rect(-w/2,-h/2,w,h);ctx.clip();
+  ctx.transform(stretchX,0,layer.skew??0,stretchY,0,0);
+  const maxWidth=w/Math.max(1,stretchX),measure=text=>tracking?
+    Array.from(text).reduce((sum,char)=>sum+ctx.measureText(char).width+tracking,0)-tracking:ctx.measureText(text).width;
+  ctx.fillStyle=ink;
+  if(layer.finish==='metal'){
+    const metal=ctx.createLinearGradient(0,-fontSize,0,fontSize);
+    ['#1a202c','#f7f7fc',ink,'#edf0f4','#343643'].forEach((color,index)=>metal.addColorStop(index/4,color));
+    ctx.fillStyle=metal;
+  }else if(layer.finish==='scan'){
+    const scan=ctx.createLinearGradient(0,-h/2,0,h/2);
+    for(let i=0;i<=64;i++)scan.addColorStop(i/64,i%4===0?ink+'56':ink);
+    ctx.fillStyle=scan;
+  }
   const lines=[];
   for(const paragraph of (layer.text??'').split('\n')){
     let line='';
     for(const character of paragraph){
-      if(line&&ctx.measureText(line+character).width>w){
+      if(line&&measure(line+character)>maxWidth){
         const split=line.lastIndexOf(' ');
-        if(split>0&&ctx.measureText(line.slice(split+1)+character).width<=w){
+        if(split>0&&measure(line.slice(split+1)+character)<=maxWidth){
           lines.push(line.slice(0,split));line=line.slice(split+1);
         }else{
           lines.push(line.trimEnd());line='';
@@ -347,9 +365,29 @@ function drawText(ctx,layer,w,h){
     }
     lines.push(line);
   }
-  const x=ctx.textAlign==='left'?-w/2:ctx.textAlign==='right'?w/2:0;
-  ctx.beginPath();ctx.rect(-w/2,-h/2,w,h);ctx.clip();
-  lines.forEach((line,i)=>ctx.fillText(line,x,(i-(lines.length-1)/2)*lineHeight,w));
+  const x=align==='left'?-maxWidth/2:align==='right'?maxWidth/2:0;
+  const fill=ctx.fillStyle;
+  function paint(text,px,py){
+    if(layer.echo){
+      ctx.fillStyle=ink+'70';ctx.fillText(text,px+fontSize*layer.echo,py+fontSize*layer.echo,maxWidth);ctx.fillStyle=fill;
+    }
+    if(layer.textStroke){
+      ctx.lineWidth=fontSize*layer.textStroke;ctx.lineJoin='round';
+      ctx.strokeStyle=layer.strokeColor??'#f7f3ec';ctx.strokeText(text,px,py,maxWidth);
+    }
+    ctx.fillText(text,px,py,maxWidth);
+  }
+  lines.forEach((line,index)=>{
+    const y=(index-(lines.length-1)/2)*lineHeight;
+    if(!tracking&&!layer.warp){ctx.textAlign=align;paint(line,x,y);return;}
+    const chars=Array.from(line),width=measure(line);
+    let position=align==='left'?x:align==='right'?x-width:x-width/2;
+    ctx.textAlign='left';
+    for(const [i,char] of chars.entries()){
+      paint(char,position,y+Math.sin(i/Math.max(1,chars.length-1)*Math.PI)*fontSize*(layer.warp??0));
+      position+=ctx.measureText(char).width+tracking;
+    }
+  });
 }
 
 function photoOutline(ctx,layer,w,h){
@@ -368,7 +406,7 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
   for(const layer of edit.layers){
     if(layer.hidden)continue;
     const photo=assets.get(layer.asset);
-    if(!photo&&!layer.kind&&!placeholder)continue;
+    if(!photo&&!layer.kind&&!placeholder&&!layer.placeholder)continue;
     const [w,h]=layerBox(layer,photo,width,height);
     ctx.save();
     ctx.translate(layer.x*width,layer.y*height);
@@ -381,6 +419,8 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
       ctx.shadowOffsetX=size*.10;
     }
     if(layer.kind==='text')drawText(ctx,layer,w,h);
+    else if(layer.kind==='motif')drawMotif(ctx,layer,w,h);
+    else if(layer.kind==='player')drawPlayer(ctx,layer,assets.get(layer.cover),w,h);
     else if(layer.kind==='material')drawMaterial(ctx,layer.material,w,h);
     else {
       if(layer.frame>0){
@@ -437,4 +477,11 @@ export function renderTo(canvas,project,assets,width,height,{original=false,expo
       ctx.drawImage(gpu,0,0);
     }
   }
+}
+
+export function renderCollageSlice(canvas,edit,assets,plan,region){
+  canvas.width=region.width;canvas.height=region.height;
+  const ctx=canvas.getContext('2d');
+  ctx.translate(-region.x,-region.y);
+  drawCollage(ctx,edit,assets,plan.width,plan.height,{exporting:true});
 }

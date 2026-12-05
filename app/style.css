@@ -114,3 +114,11 @@ body.editing .masthead{display:none}
 .editor-actions{flex:none}
 
 .snap-line{position:absolute;z-index:4;background:#46688baa;box-shadow:0 0 0 1px #fff9;pointer-events:none}
+
+.studio-links{display:flex;gap:.5rem;flex-wrap:wrap;padding:1rem 0 0;}
+.studio-links .button{flex:1 1 auto;justify-content:center;}
+.creative-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:.55rem 0;}
+.creative-preview{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:.45rem;line-height:1.25;padding:.45rem;}
+.creative-preview canvas{width:100%;height:auto;object-fit:contain;background:#dedddb;display:block;max-height:14rem;}
+@font-face{font-family:Veil Gothic;src:url('./vendor/fonts/unifrakturmaguntia.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Veil Script;src:url('./vendor/fonts/caveat.woff2') format('woff2');font-weight:400;font-display:swap}

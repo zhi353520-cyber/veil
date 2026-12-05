@@ -3,7 +3,10 @@ import {clamp} from './model.mjs';
 export const FONTS = {
   '简洁无衬线': 'Veil Sans, PingFang SC, -apple-system, sans-serif',
   '杂志衬线': 'Veil Serif, Songti SC, Georgia, serif',
-  '等宽': 'Veil Mono, ui-monospace, monospace'
+  '等宽': 'Veil Mono, ui-monospace, monospace',
+  '哥特': 'Veil Gothic, Songti SC, Georgia, serif',
+  '手写': 'Veil Script, Kaiti SC, cursive',
+  '复古数码': 'Veil Mono, PingFang SC, ui-monospace, monospace'
 };
 export const MATERIALS = ['无', '撕纸', '胶带', '边框', '透明玻璃', '胶片边框'];
 

@@ -1,3 +1,5 @@
+import {FAMILIES,PLAYERS,makePlayer,designCollage,customTemplate,applyCustomTemplate,gridPlan,independentCell} from './creative.mjs';
+import {zipImages} from './zip.mjs';
 import {watchUpdates} from './updates.mjs';
 import {COLOR,FILTERS,TEXTURE,RATIOS,DEFAULT_PHOTO,DEFAULT_COLLAGE,clamp,makeLayer,validateCalibration} from './model.mjs';
 import {describeCapture,matchesCameraIdentity,matchCalibration,validateCatalog} from './calibration.mjs';
@@ -5,11 +7,13 @@ import {COLLAGE_TEMPLATES,FONTS,MATERIALS,applyTemplate,layerCoordinates,makeExt
 import {setupCamera} from './camera.mjs';
 import {analyzePortrait} from './portrait.mjs';
 import {attachCaptureMetadata,decodePhoto,encodeCanvas} from './image.mjs';
-import {renderTo,outputSize,releaseRenderer} from './render.mjs';
+import {renderTo,outputSize,releaseRenderer,renderCollageSlice} from './render.mjs';
 import {listProjects,fetchAsset,saveProject,removeProject,readSetting,writeSetting} from './store.mjs';
 
 const $=id=>document.getElementById(id);
 const copy=value=>structuredClone(value);
+const creativeFonts=Promise.all(['Veil Gothic','Veil Script','Veil Serif','Veil Mono']
+  .map(name=>document.fonts.load('16px "'+name+'"').catch(()=>[])));
 const icons={
   import:'<path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
   diagonal:'<path d="M6 18 18 6M8 6h10v10"/>',
@@ -71,7 +75,7 @@ const dialogActions=()=>el('div',undefined,'dialog-buttons');
 const isPhoto=()=>project?.type==='photo';
 const stage=$('stage');
 const portraitJobs=new WeakMap();
-let catalog=[];
+let catalog=[],savedTemplates=[];
 let advancedCalibration=false,pickerPending=false;
 let originalKey='';
 let maskLayer=null;
@@ -232,7 +236,7 @@ async function importPhotos(files,capture){
   if(loading||!files.length) return;
   loading=true;
   const collage=project?.type==='collage';
-  const count=collage?Math.min(12-project.assets.length,32-project.edit.layers.length,files.length):1;
+  const count=collage?Math.min(12-project.assets.length,32-project.edit.layers.length+project.edit.layers.filter(layer=>layer.placeholder&&!layer.kind&&!layer.asset&&!layer.locked).length,files.length):1;
   if(count<files.length) notice('每个拼贴最多 12 张原片、32 个图层。');
   const before=collage?copy(project.edit):null;
   try{
@@ -246,8 +250,10 @@ async function importPhotos(files,capture){
         project.assets.push(id);
         if(thumb) project.thumb=thumb;
         if(collage){
-          const layer=makeLayer(id,project.edit.layers.length);
-          project.edit.layers.push(layer);selected=layer.id;
+          const slot=project.edit.layers.find(layer=>layer.placeholder&&!layer.kind&&!layer.asset&&!layer.locked);
+          const layer=slot??makeLayer(id,project.edit.layers.length);
+          if(slot)slot.asset=id;else project.edit.layers.push(layer);
+          selected=layer.id;
         }else{
           project.asset=id;
           if(capture){
@@ -724,6 +730,154 @@ function cropPanel(panel,edit){
   photoSlider(perspective,'vertical','手动垂直透视',-.7,.7,.01);
   perspective.append(el('p','透视控件调整整张图像。超出边界的区域为透明，JPEG 导出时填白。'));
 }
+function createCreative(name,configure){
+  if(loading||project)return;
+  project=newProject('collage',name);
+  configure(project.edit);
+  closeDialog();startEditor();persist();
+}
+
+function downloadFile(blob,name){
+  const url=URL.createObjectURL(blob),link=el('a');
+  link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+function showCreative(inspiration=false){
+  const body=el('div'),actions=dialogActions(),catalogRail=el('div',undefined,'creative-gallery');
+  const familySelect=field(body,'模板风格',select(FAMILIES.map(f=>[f.id,f.label]),inspiration?'editorial':'swag'));
+  body.append(catalogRail);
+  const draw=()=>{
+    catalogRail.replaceChildren();
+    const family=FAMILIES.find(item=>item.id===familySelect.value);
+    for(const design of family.designs){
+      const preview=el('canvas');
+      preview.setAttribute('aria-hidden','true');
+      const edit=copy(DEFAULT_COLLAGE);
+      designCollage(edit,family,design);
+      renderTo(preview,{type:'collage',edit},new Map(),144,edit.ratio==='1:1'?144:180,{placeholder:true});
+      const tile=button(design.title,()=>{
+        if(!project){
+          createCreative(design.title,edit=>designCollage(edit,family,design));
+        }else{
+          if(!designCollage(copy(project.edit),family,design)){notice('图层空间不足。请减少图层后应用。');return;}
+          action('应用创意模板 · '+design.title,edit=>{
+            designCollage(edit,family,design);
+            selected=edit.layers.find(layer=>!layer.kind)?.id??null;
+          });
+          closeDialog();
+        }
+      },'choice creative-preview');
+      tile.prepend(preview);catalogRail.append(tile);
+    }
+  };
+  familySelect.onchange=draw;draw();
+  creativeFonts.then(draw);
+  const personal=el('div',undefined,'dialog-buttons');
+  if(savedTemplates.length){
+    const saved=field(body,'我的模板',select(savedTemplates.map(entry=>[entry.id,entry.name]),savedTemplates[0].id));
+    personal.append(button('使用我的模板',()=>{
+      const entry=savedTemplates.find(item=>item.id===saved.value);
+      if(!project)createCreative(entry.name,e=>applyCustomTemplate(e,entry.edit));
+      else{
+        if(!applyCustomTemplate(copy(project.edit),entry.edit)){notice('图层空间不足。');return;}
+        action('使用个人模板',e=>{applyCustomTemplate(e,entry.edit);selected=e.layers.at(-1)?.id??null;});
+        closeDialog();
+      }
+    }));
+  }
+  if(project){
+    personal.append(button('保存当前为模板',()=>{
+      const save=el('div'),name=field(save,'模板名称',el('input')),buttons=dialogActions();
+      name.value=project.name;name.maxLength=40;
+      buttons.append(button('返回模板',()=>showCreative()),button('保存模板',async()=>{
+        if(!name.value.trim()){notice('请输入模板名称。');return;}
+        const next=[...savedTemplates,{id:crypto.randomUUID(),name:name.value.trim(),edit:customTemplate(project.edit)}];
+        try{
+          await writeSetting('creative-templates',next);savedTemplates=next;showCreative();notice('模板已保存在本机。');
+        }catch(error){report(error);}
+      },'button primary'));
+      showDialog('保存个人模板',save,buttons);
+    }));
+  }
+  body.append(personal);
+  actions.append(button('关闭',closeDialog));
+  showDialog(inspiration?'灵感精选':'创意模板',body,actions);
+}
+
+function showPlayers(){
+  const body=el('div',undefined,'creative-gallery'),actions=dialogActions();
+  for(const [kind,label] of Object.entries(PLAYERS)){
+    const preview=el('canvas');
+    preview.setAttribute('aria-hidden','true');
+    const layer=makePlayer(kind);
+    const edit={...DEFAULT_COLLAGE,bg:'#f1f0ed',layers:[layer]};
+    renderTo(preview,{type:'collage',edit},new Map(),148,108);
+    const tile=button(label,()=>{
+      if(!project)createCreative(label,e=>{e.ratio='4:5';e.layers=[makePlayer(kind)];});
+      else {
+        if(project.edit.layers.length>=32){notice('图层空间不足。');return;}
+        action('添加音乐播放器',e=>{const player=makePlayer(kind);e.layers.push(player);selected=player.id;});
+        closeDialog();
+      }
+    },'choice creative-preview');
+    tile.prepend(preview);body.append(tile);
+  }
+  actions.append(button('关闭',closeDialog));
+  showDialog('音乐播放器设计',body,actions);
+}
+
+function showGrid(){
+  const body=el('div'),actions=dialogActions(),current=project?.edit.grid??{count:9,mode:'continuous'};
+  const count=field(body,'配图数量',select([1,2,3,4,6,9].map(n=>[String(n),String(n)+' 张']),String(current.count)));
+  const mode=field(body,'排版方式',select([['continuous','连续画布'],['independent','独立主题配图']],current.mode));
+  body.append(el('p','连续画布会按阅读顺序切分，文字和素材可跨格。独立配图按图层位置或指定格号分组。'));
+  const apply=edit=>{
+    edit.grid={count:Number(count.value),mode:mode.value};
+    const plan=gridPlan(edit.grid.count,1);
+    edit.ratio='自定义';edit.customWidth=plan.width;edit.customHeight=plan.height;
+  };
+  actions.append(button('关闭',closeDialog),button(project?'应用排版':'创建朋友圈画布',()=>{
+    if(!project)createCreative('朋友圈设计',apply);
+    else {action('设置朋友圈排版',apply);closeDialog();}
+  },'button primary'));
+  showDialog('朋友圈设计',body,actions);
+}
+
+function showGridExport(){
+  const body=el('div'),actions=dialogActions(),target=project;
+  const count=target.edit.grid.count,mode=target.edit.grid.mode;
+  const edge=field(body,'单格边长（像素）',number(1080,128,2048));
+  body.append(el('p',count+' 张 PNG，按从左到右、从上到下的顺序编号。'));
+  const generate=button('生成编号图片',async()=>{
+    const size=Number(edge.value);
+    if(!Number.isInteger(size)||size<128||size>2048){notice('请输入 128 至 2048 的整数边长。');return;}
+    generate.disabled=true;
+    const canvas=el('canvas'),files=[],plan=gridPlan(count,size);
+    try{
+      await creativeFonts;
+      for(const region of plan.regions){
+        notice('正在生成 '+region.index+' / '+count);
+        if(mode==='independent'){
+          renderTo(canvas,{type:'collage',edit:independentCell(target.edit,region.index,count)},assets,size,size,{exporting:true});
+        }else renderCollageSlice(canvas,target.edit,assets,plan,region);
+        files.push(['VEIL-'+String(region.index).padStart(2,'0')+'.png',await encodeCanvas(canvas,'image/png')]);
+      }
+      const zip=files.length===1?files[0][1]:await zipImages(files);
+      if(!$('dialog').open||project!==target)return;
+      const done=dialogActions(),filename=files.length===1?files[0][0]:'VEIL-朋友圈配图.zip';
+      done.append(button('关闭',closeDialog),button(files.length===1?'下载图片':'下载配图 ZIP',()=>downloadFile(zip,filename),'button primary'));
+      showDialog('朋友圈配图已生成',el('p',count+' 张 · '+size+' × '+size+' px'),done);
+    }catch(error){report(error);}
+    finally{canvas.width=1;canvas.height=1;generate.disabled=false;}
+  },'button primary');
+  actions.append(button('关闭',closeDialog),generate);
+  showDialog('批量导出朋友圈配图',body,actions);
+}
+
+for(const [id,handler] of [['creative-templates',()=>showCreative()],['creative-inspiration',()=>showCreative(true)],
+  ['creative-grid',showGrid],['creative-player',showPlayers]])$(id).onclick=()=>{if(!loading&&!project)handler();};
+
 function layoutPanel(panel,edit){
   heading(panel,'COLLAGE STUDIO','拼贴画布');
   controls(panel,...[...RATIOS,'自定义'].map(r=>choice(r,edit.ratio===r,()=>action('画布比例 · '+r,e=>e.ratio=r))));
@@ -735,6 +889,8 @@ function layoutPanel(panel,edit){
   field(panel,'背景颜色',fill);
   fill.onchange=()=>action('背景颜色',e=>e.bg=fill.value);
   controls(panel,choice('对齐吸附',edit.snap!==false,()=>action('对齐吸附',e=>e.snap=e.snap===false)));
+  controls(panel,button('创意模板',()=>showCreative()),button('朋友圈排版',showGrid));
+  if(edit.grid)controls(panel,button('批量导出配图',showGridExport));
   const templates=section(panel,'可编辑模板');
   const rail=el('div',undefined,'tile-rail');
   const previewRatio=edit.ratio==='自定义'?edit.customWidth/edit.customHeight:edit.ratio.split(':').reduce((w,h)=>w/h);
@@ -772,13 +928,14 @@ function updateLayer(label,update){
 function layersPanel(panel,edit){
   heading(panel,'COLLAGE STUDIO','自由拼贴');
   controls(panel,button('添加照片',()=>choosePhotos(true),'button primary'),button('添加文字',()=>addLayer('text','文字')));
+  controls(panel,button('音乐播放器',showPlayers));
   const stock=select(MATERIALS.slice(1).map(name=>[name,name]),'透明玻璃');
   stock.setAttribute('aria-label','素材类型');
   controls(panel,stock,button('添加素材',()=>addLayer('material',stock.value)));
   const list=el('div',undefined,'layers');
   panel.append(list);
   for(const layer of [...edit.layers].reverse()){
-    const name=layer.kind==='text'?layer.text||'文字':layer.kind==='material'?layer.material:assets.get(layer.asset)?.name??'照片';
+    const name=layer.kind==='text'?layer.text||'文字':layer.kind==='material'?layer.material:layer.kind==='player'?PLAYERS[layer.style]:layer.kind==='motif'?'版面装饰':assets.get(layer.asset)?.name??'照片占位';
     list.append(choice((layer.locked?'已锁定 · ':'')+(layer.hidden?'已隐藏 · ':'')+name,selected===layer.id,()=>{
       stopMask();selected=layer.id;sync();
     }));
@@ -802,7 +959,39 @@ function layersPanel(panel,edit){
   }),button('删除',()=>updateLayer('移除图层',e=>{e.layers=e.layers.filter(item=>item!==layer);selected=e.layers.at(-1)?.id??null;})));
   const modes=[['source-over','正常'],['multiply','正片叠底'],['screen','滤色'],['overlay','叠加'],['soft-light','柔光']];
   field(actions,'混合模式',select(modes,layer.blend)).onchange=e=>updateLayer('混合模式',()=>layer.blend=e.target.value);
-  if(layer.kind==='text'){
+  if(edit.grid?.mode==='independent')field(actions,'指定朋友圈格号',select([['','按图层位置'],
+    ...Array.from({length:edit.grid.count},(_,i)=>[String(i+1),'第 '+(i+1)+' 格'])],layer.cell??'')).onchange=e=>
+      updateLayer('指定朋友圈格号',()=>layer.cell=e.target.value);
+  if(layer.kind==='player'){
+    const player=layer.player;
+    field(actions,'播放器样式',select(Object.entries(PLAYERS),layer.style)).onchange=e=>updateLayer('播放器样式',()=>layer.style=e.target.value);
+    for(const [key,label] of [['title','歌曲名称'],['artist','歌手名称'],['duration','歌曲时长']]){
+      const input=el('input');input.value=player[key];input.maxLength=75;
+      field(actions,label,input).onchange=()=>updateLayer(label,()=>player[key]=input.value);
+    }
+    for(const [key,label] of [['ink','播放器文字颜色'],['background','播放器背景颜色']]){
+      const input=el('input');input.type='color';input.value=player[key];
+      field(actions,label,input).onchange=()=>updateLayer(label,()=>player[key]=input.value);
+    }
+    slider(actions,'播放进度',player.progress,0,1,.01,value=>player.progress=value);
+    field(actions,'照片封面',select([['','原创默认纹样'],...[...assets].map(([id,photo])=>[id,photo.name])],layer.cover??'')).onchange=e=>
+      updateLayer('更换播放器封面',()=>layer.cover=e.target.value);
+    const cover=el('input');cover.type='file';cover.accept='image/*';
+    field(actions,'导入本地封面',cover).onchange=async()=>{
+      const file=cover.files[0];
+      if(!file||loading)return;
+      if(project.assets.length>=12){notice('当前画布已达到 12 张照片的上限。');return;}
+      const target=project;loading=true;
+      try{
+        const decoded={...await decodePhoto(file),name:file.name};
+        if(project!==target)return;
+        const id=crypto.randomUUID();assets.set(id,decoded);
+        originalFiles.set(id,{id,file,name:file.name});target.assets.push(id);
+        action('导入播放器封面',()=>layer.cover=id);
+      }catch(error){report(error);}
+      finally{loading=false;updates.whenIdle();}
+    };
+  }else if(layer.kind==='text'){
     const input=el('textarea');input.value=layer.text;input.maxLength=120;input.id='layer-text';
     field(actions,'图层文字',input).onchange=()=>{
       const before=copy(edit);
@@ -818,6 +1007,14 @@ function layersPanel(panel,edit){
     const ink=el('input');ink.type='color';ink.value=layer.ink;
     field(actions,'文字颜色',ink).onchange=()=>updateLayer('文字颜色',()=>layer.ink=ink.value);
     slider(actions,'文字大小',layer.fontSize,.06,.40,.01,value=>layer.fontSize=value);
+    for(const [key,label,min,max,value] of [['stretchX','文字横向拉伸',.4,2,1],['stretchY','文字纵向拉伸',.4,2,1],
+      ['tracking','字间距',-.06,.40,0],['lineHeight','行间距',.65,2,1.13],['skew','倾斜',-.7,.7,0],
+      ['warp','弯曲',-.8,.8,0],['echo','文字重影',0,.25,0],['textStroke','文字描边',0,.13,0]])
+      slider(actions,label,layer[key]??value,min,max,.01,next=>layer[key]=next);
+    field(actions,'文字质地',select([['plain','纯色'],['metal','金属'],['scan','扫描纹理']],layer.finish??'plain')).onchange=e=>
+      updateLayer('改变文字质地',()=>layer.finish=e.target.value);
+    const outline=el('input');outline.type='color';outline.value=layer.strokeColor??'#f7f3ec';
+    field(actions,'文字描边颜色',outline).onchange=()=>updateLayer('文字描边颜色',()=>layer.strokeColor=outline.value);
   }else{
     const materials=layer.kind==='material'?MATERIALS.slice(1):MATERIALS;
     field(actions,layer.kind==='material'?'素材':'照片装饰',select(materials.map(name=>[name,name]),layer.material??'无')).onchange=e=>
@@ -1034,7 +1231,7 @@ $('export').onclick=()=>{
         await ensurePortrait();
         if(project!==target||!$('dialog').open)return;
       }
-      if(target.type==='collage')await document.fonts.ready;
+      if(target.type==='collage')await creativeFonts;
       renderTo(canvas,target,assets,width,height,{exporting:true,opaque:type==='image/jpeg'});
       if(target.type==='photo')releaseRenderer();
       let blob=await encodeCanvas(canvas,type,rate/100);
@@ -1098,5 +1295,6 @@ const updates=watchUpdates(appVersion,
   });
 for(const id of ['dialog','camera-dialog'])$(id).addEventListener('close',()=>updates.whenIdle());
 const catalogReady=readSetting('calibration-catalog').then(value=>{catalog=value??[];}).catch(()=>{});
+readSetting('creative-templates').then(value=>{savedTemplates=value??[];}).catch(()=>{});
 readSetting('presets').then(value=>{presets=value??[];}).catch(()=>{});
 showHome();
