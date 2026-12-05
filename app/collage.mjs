@@ -5,7 +5,7 @@ export const FONTS = {
   '杂志衬线': 'Veil Serif, Songti SC, Georgia, serif',
   '等宽': 'Veil Mono, ui-monospace, monospace'
 };
-export const MATERIALS = ['无', '撕纸', '胶带', '边框', '透明玻璃'];
+export const MATERIALS = ['无', '撕纸', '胶带', '边框', '透明玻璃', '胶片边框'];
 
 export const COLLAGE_TEMPLATES = {
   '清新精致': {bg:'#f0f2ea', scale:.69, angle:3, material:'无', positions:[[.47,.35],[.53,.68],[.46,.88]]},
@@ -53,6 +53,10 @@ export function layerDimensions(layer, photo, width, height) {
   const bound = Math.min(width,height) * layer.scale;
   if (layer.kind==='text') return [bound,bound*.67];
   if (layer.kind==='material') return [bound,bound*(layer.material==='胶带'?.24:.64)];
+  if (layer.window) {
+    const [w,h]=layer.window;
+    return [bound*w/Math.max(w,h),bound*h/Math.max(w,h)];
+  }
   if (!photo) return [bound,bound*.78];
   return [bound*Math.min(1,photo.width/photo.height),bound*Math.min(1,photo.height/photo.width)];
 }
@@ -85,4 +89,39 @@ export function validMask(points) {
 
 export function maskPoint(layer, photo, width, height, x, y) {
   return layerCoordinates(layer,photo,width,height,x,y).map(value=>clamp(value,-.5,.5));
+}
+
+export function photoWindow(layer,width,height,windowWidth,windowHeight){
+  const zoom=1-clamp(layer.crop??0,0,.95)*.9;
+  const ratio=windowWidth/windowHeight;
+  const w=Math.min(width,height*ratio)*zoom,h=Math.min(height,width/ratio)*zoom;
+  return [(width-w)*(1+(layer.cropX??0))/2,(height-h)*(1+(layer.cropY??0))/2,w,h];
+}
+
+function layerExtents(layer,photo,width,height){
+  const [w,h]=layerDimensions(layer,photo,width,height);
+  const angle=layer.angle*Math.PI/180,cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
+  return [(w*cos+h*sin)/(2*width),(w*sin+h*cos)/(2*height)];
+}
+
+export function snapLayer(layer,layers,assets,width,height,x,y,toleranceX,toleranceY){
+  const offsets=layerExtents(layer,assets.get(layer.asset),width,height);
+  const targets=[[0,.5,1],[0,.5,1]];
+  for(const neighbor of layers){
+    if(neighbor.id===layer.id||neighbor.hidden)continue;
+    const [w,h]=layerExtents(neighbor,assets.get(neighbor.asset),width,height);
+    targets[0].push(neighbor.x-w,neighbor.x,neighbor.x+w);
+    targets[1].push(neighbor.y-h,neighbor.y,neighbor.y+h);
+  }
+  return [x,y].map((position,axis)=>{
+    let distance=[toleranceX,toleranceY][axis],guide=null,aligned=position;
+    for(const target of targets[axis]){
+      for(const edge of [-offsets[axis],0,offsets[axis]]){
+        const delta=target-position-edge;
+        if(Math.abs(delta)>distance)continue;
+        distance=Math.abs(delta);guide=target;aligned=position+delta;
+      }
+    }
+    return {position:aligned,guide};
+  });
 }

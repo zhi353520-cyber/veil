@@ -1,7 +1,7 @@
 import {watchUpdates} from './updates.mjs';
 import {COLOR,FILTERS,TEXTURE,RATIOS,DEFAULT_PHOTO,DEFAULT_COLLAGE,clamp,makeLayer,validateCalibration} from './model.mjs';
 import {describeCapture,matchesCameraIdentity,matchCalibration,validateCatalog} from './calibration.mjs';
-import {COLLAGE_TEMPLATES,FONTS,MATERIALS,applyTemplate,layerCoordinates,makeExtraLayer,maskPoint,polygonContains,validMask} from './collage.mjs';
+import {COLLAGE_TEMPLATES,FONTS,MATERIALS,applyTemplate,layerCoordinates,makeExtraLayer,maskPoint,polygonContains,validMask,snapLayer} from './collage.mjs';
 import {setupCamera} from './camera.mjs';
 import {analyzePortrait} from './portrait.mjs';
 import {attachCaptureMetadata,decodePhoto,encodeCanvas} from './image.mjs';
@@ -734,6 +734,7 @@ function layoutPanel(panel,edit){
   const fill=el('input');fill.type='color';fill.value=edit.bg;
   field(panel,'背景颜色',fill);
   fill.onchange=()=>action('背景颜色',e=>e.bg=fill.value);
+  controls(panel,choice('对齐吸附',edit.snap!==false,()=>action('对齐吸附',e=>e.snap=e.snap===false)));
   const templates=section(panel,'可编辑模板');
   const rail=el('div',undefined,'tile-rail');
   const previewRatio=edit.ratio==='自定义'?edit.customWidth/edit.customHeight:edit.ratio.split(':').reduce((w,h)=>w/h);
@@ -778,12 +779,15 @@ function layersPanel(panel,edit){
   panel.append(list);
   for(const layer of [...edit.layers].reverse()){
     const name=layer.kind==='text'?layer.text||'文字':layer.kind==='material'?layer.material:assets.get(layer.asset)?.name??'照片';
-    list.append(choice((layer.locked?'已锁定 · ':'')+name,selected===layer.id,()=>{stopMask();selected=layer.id;sync();}));
+    list.append(choice((layer.locked?'已锁定 · ':'')+(layer.hidden?'已隐藏 · ':'')+name,selected===layer.id,()=>{
+      stopMask();selected=layer.id;sync();
+    }));
   }
   const layer=edit.layers.find(item=>item.id===selected);
   if(!layer)return;
   const actions=section(panel,'图层设置');
-  controls(actions,button(layer.locked?'解锁':'锁定',()=>updateLayer('切换图层锁定',()=>layer.locked=!layer.locked)));
+  controls(actions,button(layer.locked?'解锁':'锁定',()=>updateLayer('切换图层锁定',()=>layer.locked=!layer.locked)),
+    button(layer.hidden?'显示图层':'隐藏图层',()=>updateLayer('切换图层可见性',()=>layer.hidden=!layer.hidden)));
   if(layer.locked)return;
   const order=offset=>updateLayer('图层排序',e=>{
     const index=e.layers.indexOf(layer),target=clamp(index+offset,0,e.layers.length-1);
@@ -820,7 +824,7 @@ function layersPanel(panel,edit){
       updateLayer('选择材质',()=>layer.material=e.target.value);
   }
   if(!layer.kind){
-    field(actions,'遮罩',select([['rect','矩形'],['ellipse','椭圆'],...(layer.mask?[['polygon','手绘']]:[])],layer.shape)).onchange=e=>
+    field(actions,'遮罩',select([['rect','矩形'],['ellipse','椭圆'],['torn','撕纸边缘'],...(layer.mask?[['polygon','手绘']]:[])],layer.shape)).onchange=e=>
       updateLayer('图层遮罩',()=>layer.shape=e.target.value);
     controls(actions,button(maskLayer===layer.id?'取消绘制':'绘制自由遮罩',()=>{
       if(maskLayer){stopMask();sync();return;}
@@ -828,9 +832,17 @@ function layersPanel(panel,edit){
       sync();
     }));
     if(maskLayer===layer.id)actions.append(el('p','在照片上拖动，沿要保留的区域画一圈后松手。'));
+    controls(actions,choice('水平镜像图层',!!layer.flipX,()=>updateLayer('水平镜像图层',()=>layer.flipX=!layer.flipX)),
+      choice('垂直镜像图层',!!layer.flipY,()=>updateLayer('垂直镜像图层',()=>layer.flipY=!layer.flipY)));
     slider(actions,'居中裁剪',layer.crop,0,.95,.01,value=>layer.crop=value);
+    slider(actions,'裁剪横向',layer.cropX??0,-1,1,.02,value=>layer.cropX=value);
+    slider(actions,'裁剪纵向',layer.cropY??0,-1,1,.02,value=>layer.cropY=value);
+    slider(actions,'描边粗细',layer.stroke??0,0,.12,.005,value=>layer.stroke=value);
+    const outline=el('input');outline.type='color';outline.value=layer.strokeColor??'#f7f3ec';
+    field(actions,'描边颜色',outline).onchange=()=>updateLayer('描边颜色',()=>layer.strokeColor=outline.value);
     slider(actions,'拍立得边框',layer.frame,0,.14,.005,value=>layer.frame=value);
   }
+  slider(actions,'图层阴影',layer.shadow??0,0,.08,.005,value=>layer.shadow=value);
   for(const [key,label,min,max,increment] of [
     ['x','水平位置',-1,2,.01],['y','垂直位置',-1,2,.01],['scale','缩放',.08,2,.01],
     ['angle','旋转',-180,180,1],['opacity','透明度',0,1,.01]
@@ -879,6 +891,7 @@ stage.onpointerdown=event=>{
   if(!project||loading||event.button!==0||pointers.size>=2||(maskLayer&&pointers.size))return;
   stage.setPointerCapture(event.pointerId);pointers.set(event.pointerId,event);
   if(pointers.size===2){
+    $('snap-x').hidden=$('snap-y').hidden=true;
     const start=measure();
     if(gesture?.type==='layer'){
       const g=gesture;
@@ -898,6 +911,7 @@ stage.onpointerdown=event=>{
   if(!isPhoto()&&x>=0&&x<=1&&y>=0&&y<=1){
     const canvas=$('preview'),edit=project.edit;
     const hit=[...edit.layers].reverse().find(layer=>{
+      if(layer.hidden)return false;
       const [px,py]=layerCoordinates(layer,assets.get(layer.asset),canvas.width,canvas.height,x,y);
       if(layer.shape==='ellipse')return px*px+py*py<=.25;
       if(layer.shape==='polygon'&&layer.mask)return polygonContains(layer.mask,px,py);
@@ -918,7 +932,17 @@ stage.onpointermove=event=>{
   if(g.type==='compare')setComparison(event);
   if(g.type==='layer'){
     const [x,y]=stagePoint(event);
-    g.layer.x=clamp(g.initialX+x-g.x,-1,2);g.layer.y=clamp(g.initialY+y-g.y,-1,2);queuePaint();
+    const proposed=[clamp(g.initialX+x-g.x,-1,2),clamp(g.initialY+y-g.y,-1,2)];
+    if(project.edit.snap===false){
+      [g.layer.x,g.layer.y]=proposed;
+    }else{
+      const canvas=$('preview'),bounds=canvas.getBoundingClientRect();
+      const [horizontal,vertical]=snapLayer(g.layer,project.edit.layers,assets,canvas.width,canvas.height,
+        ...proposed,6/bounds.width,6/bounds.height);
+      g.layer.x=horizontal.position;g.layer.y=vertical.position;
+      showSnapGuides(horizontal.guide,vertical.guide,bounds);
+    }
+    queuePaint();
   }
   if(g.type==='layer-pinch'){
     const m=measure();if(!m)return;
@@ -944,9 +968,23 @@ stage.onpointermove=event=>{
     view.x=g.x+event.clientX-g.pointerX;view.y=g.y+event.clientY-g.pointerY;updateView();
   }
 };
+function showSnapGuides(x,y,bounds){
+  const rect=stage.getBoundingClientRect();
+  const lines=[$('snap-x'),$('snap-y')];
+  for(const [axis,value] of [x,y].entries()){
+    const line=lines[axis];
+    line.hidden=value===null;
+    if(value===null)continue;
+    line.style.left=(bounds.left-rect.left+(axis?0:value*bounds.width))+'px';
+    line.style.top=(bounds.top-rect.top+(axis?value*bounds.height:0))+'px';
+    line.style.width=axis?bounds.width+'px':'1px';
+    line.style.height=axis?'1px':bounds.height+'px';
+  }
+}
 function releasePointer(event){
   if(!pointers.delete(event.pointerId))return;
   const g=gesture;gesture=null;
+  $('snap-x').hidden=$('snap-y').hidden=true;
   if(g?.type==='layer'||g?.type==='layer-pinch')record(g.before,g.type==='layer'?'移动图层':'缩放及旋转图层');
   if(g?.type==='mask'&&maskLayer){
     stopMask();

@@ -1,4 +1,4 @@
-import {FONTS,layerDimensions} from './collage.mjs';
+import {FONTS,layerDimensions,photoWindow} from './collage.mjs';
 import {collageSize,effectiveColor,photoPlan,DEFAULT_PHOTO} from './model.mjs';
 
 const collageSources=new WeakMap();
@@ -299,6 +299,19 @@ function drawMaterial(ctx,material,w,h,decoration=false){
     ctx.strokeRect(-w/2,-h/2,w,h);
     ctx.strokeStyle='#6f798660';ctx.lineWidth*=.25;
     ctx.strokeRect(-w/2+ctx.lineWidth*4,-h/2+ctx.lineWidth*4,w-ctx.lineWidth*8,h-ctx.lineWidth*8);
+  }else if(material==='胶片边框'){
+    const band=Math.max(3,Math.min(w,h)*.055);
+    ctx.fillStyle='#1e1c1b';
+    ctx.fillRect(-w/2-band,-h/2-band,w+2*band,band);
+    ctx.fillRect(-w/2-band,h/2,w+2*band,band);
+    ctx.fillRect(-w/2-band,-h/2,band,h);
+    ctx.fillRect(w/2,-h/2,band,h);
+    ctx.fillStyle='#e5ded1';
+    for(let x=-w/2+band*.4;x<w/2-band*.4;x+=band*1.42){
+      for(const y of [-h/2-band*.7,h/2+band*.27]){
+        ctx.beginPath();ctx.roundRect(x,y,band*.73,band*.4,band*.07);ctx.fill();
+      }
+    }
   }else if(material==='透明玻璃'){
     const sheen=ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);
     sheen.addColorStop(0,'#ffffffb9');sheen.addColorStop(.17,'#e8f2ff60');
@@ -339,20 +352,21 @@ function drawText(ctx,layer,w,h){
   lines.forEach((line,i)=>ctx.fillText(line,x,(i-(lines.length-1)/2)*lineHeight,w));
 }
 
-function photoMask(ctx,layer,w,h){
-  if(layer.shape==='ellipse'){
-    ctx.beginPath();ctx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);ctx.clip();
-  }else if(layer.shape==='polygon'&&layer.mask?.length>=3){
-    ctx.beginPath();
+function photoOutline(ctx,layer,w,h){
+  if(layer.shape==='torn'){paperPath(ctx,w,h);return;}
+  ctx.beginPath();
+  if(layer.shape==='ellipse')ctx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);
+  else if(layer.shape==='polygon'&&layer.mask?.length>=3){
     layer.mask.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));
-    ctx.closePath();ctx.clip('evenodd');
-  }
+    ctx.closePath();
+  }else ctx.rect(-w/2,-h/2,w,h);
 }
 
 function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=false}={}){
   ctx.fillStyle=edit.bg;
   ctx.fillRect(0,0,width,height);
   for(const layer of edit.layers){
+    if(layer.hidden)continue;
     const photo=assets.get(layer.asset);
     if(!photo&&!layer.kind&&!placeholder)continue;
     const [w,h]=layerBox(layer,photo,width,height);
@@ -361,6 +375,11 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
     ctx.rotate(layer.angle*Math.PI/180);
     ctx.globalAlpha=layer.opacity;
     ctx.globalCompositeOperation=layer.blend;
+    if(layer.shadow>0){
+      const size=Math.min(width,height)*layer.shadow;
+      ctx.shadowColor='#17141d98';ctx.shadowBlur=size*.85;ctx.shadowOffsetY=size*.32;
+      ctx.shadowOffsetX=size*.10;
+    }
     if(layer.kind==='text')drawText(ctx,layer,w,h);
     else if(layer.kind==='material')drawMaterial(ctx,layer.material,w,h);
     else {
@@ -370,13 +389,17 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
         ctx.fillRect(-w/2-border,-h/2-border,w+2*border,h+3*border);
       }
       if(layer.material==='撕纸')drawMaterial(ctx,'撕纸',w*1.13,h*1.12);
+      if(layer.shadow>0){
+        photoOutline(ctx,layer,w,h);ctx.fillStyle='#27252a';ctx.fill('evenodd');ctx.shadowColor='transparent';
+      }
       ctx.save();
-      photoMask(ctx,layer,w,h);
-      const margin=layer.crop*.45;
+      photoOutline(ctx,layer,w,h);ctx.clip('evenodd');
+      ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
       if(photo){
         const input=exporting?photo.image:collageSource(photo);
         const inputWidth=exporting?photo.width:input.width,inputHeight=exporting?photo.height:input.height;
-        ctx.drawImage(input,inputWidth*margin,inputHeight*margin,inputWidth*(1-2*margin),inputHeight*(1-2*margin),-w/2,-h/2,w,h);
+        const [sx,sy,sw,sh]=photoWindow(layer,inputWidth,inputHeight,w,h);
+        ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
       }
       else {
         ctx.fillStyle='#7c899a68';ctx.fillRect(-w/2,-h/2,w,h);
@@ -384,7 +407,11 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
       }
       if(layer.material==='透明玻璃')drawMaterial(ctx,layer.material,w,h,true);
       ctx.restore();
-      if(layer.material==='胶带'||layer.material==='边框')drawMaterial(ctx,layer.material,w,h,true);
+      if(['胶带','边框','胶片边框'].includes(layer.material))drawMaterial(ctx,layer.material,w,h,true);
+      if(layer.stroke>0){
+        photoOutline(ctx,layer,w,h);ctx.strokeStyle=layer.strokeColor??'#f7f3ec';
+        ctx.lineJoin='round';ctx.lineWidth=Math.min(w,h)*layer.stroke;ctx.stroke();
+      }
     }
     ctx.restore();
   }

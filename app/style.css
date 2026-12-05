@@ -112,3 +112,5 @@ body.editing .masthead{display:none}
 .editor-top{min-width:0}
 .editor-start{flex:1;overflow:hidden}
 .editor-actions{flex:none}
+
+.snap-line{position:absolute;z-index:4;background:#46688baa;box-shadow:0 0 0 1px #fff9;pointer-events:none}
