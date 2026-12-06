@@ -1,10 +1,10 @@
 {
   "name": "veil",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.mjs tests/upgrade.test.mjs tests/creative-engine.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/upgrade.test.mjs tests/creative-engine.test.mjs tests/layer-stack.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs",
     "test:upgrade": "node --test tests/upgrade-browser.test.mjs",
     "test:migration": "node --test tests/migration.test.mjs",
@@ -13,6 +13,7 @@
     "test:studio": "node --test tests/studio-browser.test.mjs",
     "test:creative": "node --test tests/creative-browser.test.mjs",
     "test:release": "node --test tests/release-browser.test.mjs",
-    "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory app"
+    "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory app",
+    "test:layers": "node --test tests/layer-stack-browser.test.mjs"
   }
 }

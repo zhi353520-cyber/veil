@@ -30,7 +30,7 @@ export function applyTemplate(edit, name) {
   const portrait = edit.ratio === '9:16' ||
     (edit.ratio === '自定义' && edit.customWidth / edit.customHeight < .7);
   photos.forEach((layer, i) => {
-    if (layer.locked) return;
+    if (layer.locked||layer.group) return;
     const count = photos.length;
     const scale = count > 3 ? Math.min(style.scale, .78 / Math.ceil(Math.sqrt(count)/2 + 1)) : style.scale;
     let x = .5, y = .5;

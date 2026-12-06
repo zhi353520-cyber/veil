@@ -1,3 +1,4 @@
+import {stackBlocks,stackBounds} from './layer-stack.mjs';
 import {creativeOutline,drawBorder,photoEffect} from './studio-photo.mjs';
 import {drawComponent,drawPalette} from './studio-render.mjs';
 import {colorsFor,softImage,coverImage,blendColor,contrast} from './chroma.mjs';
@@ -522,58 +523,92 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
   const primary=primaryPhoto(edit,assets)??assets.get(edit.socialSource);
   const photos=[...new Set(edit.layers.map(layer=>assets.get(layer.asset)).filter(Boolean))];
   drawBackground(ctx,edit,primary,width,height);
-  for(const layer of edit.layers){
-    if(layer.hidden)continue;
-    const photo=assets.get(layer.asset)??(layer.linked?primary:undefined);
-    if(!photo&&!layer.kind&&!placeholder&&(!layer.placeholder||exporting))continue;
-    const [w,h]=layerBox(layer,photo,width,height);
-    ctx.save();
-    ctx.translate(layer.x*width,layer.y*height);
-    ctx.rotate(layer.angle*Math.PI/180);
-    ctx.globalAlpha=layer.opacity;
-    ctx.globalCompositeOperation=layer.blend;
-    if(layer.shadow>0){
-      const size=Math.min(width,height)*layer.shadow;
-      ctx.shadowColor='#17141d98';ctx.shadowBlur=size*.85;ctx.shadowOffsetY=size*.32;
-      ctx.shadowOffsetX=size*.10;
-    }
-    if(layer.kind)ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
-    if(layer.kind==='palette'){
-      const colors=layer.colors??colorsFor(layer.variant==='together'?photos:[photo??primary],layer.count??6);
-      drawPalette(ctx,layer,w,h,colors);
-    }else if(layer.kind==='component')drawComponent(ctx,layer,w,h,primary);
-    else if(layer.kind==='text'){
-      if(edit.background?.mode==='auto'&&edit.template==='ins-palette'&&layer.ink==='#fcf6eb'){
-        const first=colorsFor([primary],6)[0];
-        drawText(ctx,{...layer,ink:contrast(blendColor(first??edit.bg,edit.bg,.29))},w,h);
-      }else drawText(ctx,layer,w,h);
-    }
-    else if(layer.kind==='artwork')drawArtwork(ctx,layer.artwork,w,h,layer.tint,layer.pixel);
-    else if(layer.kind==='motif')drawMotif(ctx,layer,w,h);
-    else if(layer.kind==='player')drawPlayer(ctx,layer,assets.get(layer.cover)??(layer.templatePart?primary:undefined),w,h);
-    else if(layer.kind==='material')drawMaterial(ctx,layer.material,w,h);
-    else {
-      if(layer.frame>0){
-        const border=Math.min(w,h)*layer.frame;
-        ctx.fillStyle='#fdfbf6';
-        ctx.fillRect(-w/2-border,-h/2-border,w+2*border,h+3*border);
-      }
-      if(layer.material==='撕纸')drawMaterial(ctx,'撕纸',w*1.13,h*1.12);
-      drawBorder(ctx,layer,w,h,false);
-      const alternate=assets.get(layer.effect?.secondary)?.image;
-      const mask=layer.shape==='raster'?assets.get(layer.maskAsset):null;
-      if(layer.shadow>0||mask||layer.feather>0)drawShadowedPhoto(ctx,photo,layer,w,h,exporting,mask,alternate);
-      else drawPhotoPixels(ctx,photo,layer,w,h,exporting,alternate);
-      drawBorder(ctx,layer,w,h,true);
-      ctx.shadowColor='transparent';
-      if(['胶带','边框','胶片边框'].includes(layer.material))drawMaterial(ctx,layer.material,w,h,true);
-      if(layer.stroke>0){
-        photoOutline(ctx,layer,w,h);ctx.strokeStyle=layer.strokeColor??'#f7f3ec';
-        ctx.lineJoin='round';ctx.lineWidth=Math.min(w,h)*layer.stroke;ctx.stroke();
-      }
-    }
-    ctx.restore();
+  for(const {layers} of stackBlocks(edit.layers)){
+    const first=layers[0], opacity=first.merged?first.mergeOpacity??1:1;
+    const blend=first.merged?first.mergeBlend??'source-over':'source-over';
+    if(opacity===0)continue;
+    const draw=target=>{
+      for(const layer of layers)drawCollageLayer(target,layer,edit,assets,width,height,primary,photos,placeholder,exporting);
+    };
+    if(opacity===1&&blend==='source-over'){draw(ctx);continue;}
+    const buffer=document.createElement('canvas');
+    buffer.width=ctx.canvas.width;buffer.height=ctx.canvas.height;
+    const local=buffer.getContext('2d');
+    try{
+      local.setTransform(ctx.getTransform());
+      draw(local);
+      ctx.save();
+      ctx.resetTransform();ctx.globalAlpha=opacity;ctx.globalCompositeOperation=blend;
+      ctx.drawImage(buffer,0,0);ctx.restore();
+    }finally{buffer.width=buffer.height=1;}
   }
+}
+
+function drawCollageLayer(ctx,layer,edit,assets,width,height,primary,photos,placeholder,exporting){
+  if(layer.hidden)return;
+  const photo=assets.get(layer.asset)??(layer.linked?primary:undefined);
+  if(!photo&&!layer.kind&&!placeholder&&(!layer.placeholder||exporting))return;
+  const [w,h]=layerBox(layer,photo,width,height);
+  ctx.save();
+  ctx.translate(layer.x*width,layer.y*height);
+  ctx.rotate(layer.angle*Math.PI/180);
+  ctx.globalAlpha=layer.opacity;
+  ctx.globalCompositeOperation=layer.blend;
+  if(layer.shadow>0){
+    const size=Math.min(width,height)*layer.shadow;
+    ctx.shadowColor='#17141d98';ctx.shadowBlur=size*.85;ctx.shadowOffsetY=size*.32;
+    ctx.shadowOffsetX=size*.10;
+  }
+  if(layer.kind)ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
+  if(layer.kind==='palette'){
+    const colors=layer.colors??colorsFor(layer.variant==='together'?photos:[photo??primary],layer.count??6);
+    drawPalette(ctx,layer,w,h,colors);
+  }else if(layer.kind==='component')drawComponent(ctx,layer,w,h,primary);
+  else if(layer.kind==='text'){
+    if(edit.background?.mode==='auto'&&edit.template==='ins-palette'&&layer.ink==='#fcf6eb'){
+      const first=colorsFor([primary],6)[0];
+      drawText(ctx,{...layer,ink:contrast(blendColor(first??edit.bg,edit.bg,.29))},w,h);
+    }else drawText(ctx,layer,w,h);
+  }
+  else if(layer.kind==='artwork')drawArtwork(ctx,layer.artwork,w,h,layer.tint,layer.pixel);
+  else if(layer.kind==='motif')drawMotif(ctx,layer,w,h);
+  else if(layer.kind==='player')drawPlayer(ctx,layer,assets.get(layer.cover)??(layer.templatePart?primary:undefined),w,h);
+  else if(layer.kind==='material')drawMaterial(ctx,layer.material,w,h);
+  else {
+    if(layer.frame>0){
+      const border=Math.min(w,h)*layer.frame;
+      ctx.fillStyle='#fdfbf6';
+      ctx.fillRect(-w/2-border,-h/2-border,w+2*border,h+3*border);
+    }
+    if(layer.material==='撕纸')drawMaterial(ctx,'撕纸',w*1.13,h*1.12);
+    drawBorder(ctx,layer,w,h,false);
+    const alternate=assets.get(layer.effect?.secondary)?.image;
+    const mask=layer.shape==='raster'?assets.get(layer.maskAsset):null;
+    if(layer.shadow>0||mask||layer.feather>0)drawShadowedPhoto(ctx,photo,layer,w,h,exporting,mask,alternate);
+    else drawPhotoPixels(ctx,photo,layer,w,h,exporting,alternate);
+    drawBorder(ctx,layer,w,h,true);
+    ctx.shadowColor='transparent';
+    if(['胶带','边框','胶片边框'].includes(layer.material))drawMaterial(ctx,layer.material,w,h,true);
+    if(layer.stroke>0){
+      photoOutline(ctx,layer,w,h);ctx.strokeStyle=layer.strokeColor??'#f7f3ec';
+      ctx.lineJoin='round';ctx.lineWidth=Math.min(w,h)*layer.stroke;ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+export function drawLayerThumb(canvas,edit,assets,layers){
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
+  const [width,height]=collageSize(edit);
+  const primary=primaryPhoto(edit,assets)??assets.get(edit.socialSource);
+  const photos=[...new Set(edit.layers.map(layer=>assets.get(layer.asset)).filter(Boolean))];
+  const [left,top,right,bottom]=stackBounds(layers,width,height,
+    layer=>layerBox(layer,assets.get(layer.asset)??(layer.linked?primary:undefined),width,height));
+  const scale=Math.min((canvas.width-8)/Math.max(1,right-left),(canvas.height-8)/Math.max(1,bottom-top));
+  ctx.translate((canvas.width-(right+left)*scale)/2,(canvas.height-(bottom+top)*scale)/2);
+  for(const layer of layers)drawCollageLayer(ctx,{...layer,hidden:false,blend:'source-over'},
+    edit,assets,width*scale,height*scale,primary,photos,true,false);
 }
 
 export function renderTo(canvas,project,assets,width,height,{original=false,exporting=false,opaque=false,placeholder=false}={}) {

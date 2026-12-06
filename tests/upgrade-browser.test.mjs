@@ -5,6 +5,8 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {startStaticOrigin} from './static-origin.mjs';
+import release from '../app/version.json' with { type:'json' };
+const {version:releaseVersion}=release;
 const {chromium,webkit,devices}=createRequire(import.meta.url)('playwright');
 const externalURL=process.env.VEIL_TEST_URL;
 const engine=process.env.VEIL_TEST_ENGINE??'chromium';
@@ -79,7 +81,7 @@ test(engine+' mobile layout, calibrated metadata, filters, RGB, '+(offline?'offl
     });
     await page.goto(url);
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-    assert.equal(await page.locator('.version').innerText(),'V0.4.2');
+    assert.equal(await page.locator('.version').innerText(),'V'+releaseVersion);
     const shots=process.env.VEIL_SCREENSHOTS;
     if(shots)await mkdir(shots,{recursive:true});
     const fileData=await page.evaluate(async()=>{
@@ -270,8 +272,10 @@ test(engine+' mobile layout, calibrated metadata, filters, RGB, '+(offline?'offl
     await button(page,'添加素材').click();
     await tab(page,'图层');
     await button(page,'下移').click();
-    await button(page,'锁定').click();
-    await button(page,'解锁').click();
+    await page.locator('.stack-row').filter({has:page.locator('.stack-name[aria-pressed=true]')})
+      .getByRole('button',{name:/^锁定 /}).click();
+    await page.locator('.stack-row').filter({has:page.locator('.stack-name[aria-pressed=true]')})
+      .getByRole('button',{name:/^解锁 /}).click();
     if(!await page.getByRole('slider',{name:'透明度',exact:true}).isVisible())await page.locator('#panel summary').getByText('高级参数',{exact:true}).click();
     await setRange(page.getByRole('slider',{name:'透明度',exact:true}),.55);
     await saved(page);

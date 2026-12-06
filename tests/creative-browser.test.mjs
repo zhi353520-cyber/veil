@@ -55,7 +55,8 @@ test(engine+' creative template, real local photo layers, edited player, 4000 px
     assert.equal(draft.assets.length,1);
     assert.ok(draft.edit.layers.some(layer=>layer.asset===draft.assets[0]&&layer.placeholder));
     await button(page,'水平镜像图层').click();await saved(page);
-    await button(page,'隐藏图层').click();await saved(page);
+    await page.locator('.stack-row').filter({has:page.locator('.stack-name[aria-pressed=true]')})
+      .getByRole('button',{name:/^隐藏 /}).click();await saved(page);
     assert.ok((await getDraft(page,'偏轴封面')).edit.layers.find(layer=>layer.asset).hidden);
     await button(page,'撤销').click();await saved(page);
     assert.equal((await getDraft(page,'偏轴封面')).edit.layers.find(layer=>layer.asset).hidden,undefined);

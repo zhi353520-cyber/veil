@@ -1,4 +1,4 @@
-const VERSION='0.4.2';
+const VERSION='0.4.3';
 const scope=new URL(self.registration.scope);
 const CACHE_PREFIX='veil.assets.scope:'+scope.pathname+':';
 const CACHE=CACHE_PREFIX+VERSION;
@@ -19,6 +19,7 @@ const APP=[
   "./calibration.mjs",
   "./camera.mjs",
   "./collage.mjs",
+  "./layer-stack.mjs",
   "./creative.mjs",
   "./creative-scenes.mjs",
   "./studio-samples.mjs",

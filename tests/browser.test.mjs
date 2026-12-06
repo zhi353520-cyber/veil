@@ -5,11 +5,13 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 import {mkdir} from 'node:fs/promises';
 import {radialPoint} from '../app/model.mjs';
 
-const url=process.env.VEIL_TEST_URL??'http://127.0.0.1:3000/';
+import {startStaticOrigin} from './static-origin.mjs';
 const chrome=process.env.VEIL_CHROMIUM??'/usr/bin/chromium';
 
 test('mobile viewport: local editing, desktop WebGL, full-size exports and offline reload',async()=>{
   const browser=await chromium.launch({executablePath:chrome,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+  const origin=process.env.VEIL_TEST_URL?null:await startStaticOrigin({prefix:'/veil/'});
+  const url=process.env.VEIL_TEST_URL??origin.url;
   try{
     const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,acceptDownloads:true});
     const page=await context.newPage();
@@ -138,5 +140,5 @@ test('mobile viewport: local editing, desktop WebGL, full-size exports and offli
       await desktop.goto(url);
       await desktop.screenshot({path:screenshots+'/home-desktop.png',fullPage:true});
     }
-  }finally{await browser.close();}
+  }finally{await browser.close();await origin?.stop();}
 });

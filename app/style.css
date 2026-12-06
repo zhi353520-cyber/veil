@@ -291,3 +291,33 @@ body.editing .masthead{display:none}
 :root[data-theme=dark] :is(.hero,.hero-content){background:#2b2829}
 :root[data-theme=dark] .hero-content{background:linear-gradient(90deg,#2b2829 68%,#2b282900)}
 :root[data-theme=dark] .hero :is(h1,h1 em,.hero-kicker,.hero-zh){color:#f0e9e1}
+
+.workbench.stack-editing{
+  --surface:#202021;--ink:#f0ece8;--line:#3b393a;--muted:#bdb5af;--stage:#161617;
+  color-scheme:dark;background:#171718;color:var(--ink)
+}
+.stack-editing #panel-toggle{background:#29282a}
+.stack-editing .primary{color:#171718;background:#ede9e4;border-color:#ede9e4}
+.stack-editing .tab[aria-selected=true]{background:#353334;border-color:#464244}
+.stack-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+.stack-heading h2{margin:0;font-size:17px}
+.layer-stack{display:grid;gap:3px;max-height:min(31dvh,315px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.stack-row{display:flex;align-items:center;min-height:44px;gap:5px;padding:3px 4px 3px 5px;border:1px solid var(--line);border-radius:7px;background:#242324}
+.stack-row:has(.stack-name[aria-pressed=true]){border-color:#eeebe6a8;background:#363335}
+.stack-child{margin-left:15px}
+.stack-thumb{width:36px;height:36px;flex:0 0 36px;border-radius:4px;background:#181819;touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+.stack-hidden .stack-thumb{opacity:.45}
+.stack-name.choice{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;background:transparent;border:0;padding:4px;font-size:13px}
+.stack-name.choice[aria-pressed=true]{background:transparent;color:var(--ink);font-weight:700}
+.stack-icon{flex:0 0 32px;min-height:36px;border:0;border-radius:5px;background:transparent;font-size:16px;color:var(--ink)}
+.stack-icon svg{width:16px;height:16px;margin:auto}
+.layer-stack[data-sorting=true] .stack-thumb{cursor:grabbing}
+.stack-row.dragged{opacity:.54}.stack-row.drop-target{outline:2px solid #ddd4ca;outline-offset:-2px}
+.controls.stack-tools{gap:5px;margin:5px 0}
+.stack-tools .choice{min-height:35px;font-size:12px;padding:2px 8px;border-radius:6px}
+.stack-help{margin:5px 0;font-size:12px;color:var(--muted)}
+@media(max-width:760px), (orientation:portrait) and (max-width:950px){
+  .stack-editing .tools{height:min(42dvh,320px)}
+  .stack-editing.panel-closed .tools{height:auto}
+  .layer-stack{max-height:135px}
+}

@@ -5,12 +5,12 @@ const numberBetween=(value,min,max)=>typeof value==='number'&&Number.isFinite(va
 
 const numericKeys=new Set(['x','y','scale','angle','opacity','frame','crop','cropX','cropY','stroke','shadow','rounding','blur','innerAngle',
   'fontSize','stretchX','stretchY','tracking','lineHeight','skew','warp','echo','textStroke','glassBlur','glassOpacity','variant','count','progress',
-  'textScale','offset','strength','width','gap','feather','direction','at','customWidth','customHeight']);
-const charKeys=new Set(['kind','name','text','font','align','shape','material','blend','ink','tint','strokeColor','coverWash','artwork','component','caption',
+  'mergeOpacity','textScale','offset','strength','width','gap','feather','direction','at','customWidth','customHeight']);
+const charKeys=new Set(['kind','name','label','blockName','group','mergeBlend','text','font','align','shape','material','blend','ink','tint','strokeColor','coverWash','artwork','component','caption',
   'style','title','artist','elapsed','duration','album','background','gradient','clock','mode','color','type','ratio','bg','swatchShape','finish','motif','cell']);
 const boolKeys=new Set(['locked','hidden','flipX','flipY','linked','templatePart','placeholder','volume','controls','paused','customBackground','customInk',
-  'showHex','pixel','snap']);
-const bounded={scale:[.08,3.5],opacity:[0,1],rounding:[0,.26],blur:[0,1],feather:[0,.75],glassOpacity:[0,1],
+  'showHex','pixel','snap','merged']);
+const bounded={mergeOpacity:[0,1],scale:[.08,3.5],opacity:[0,1],rounding:[0,.26],blur:[0,1],feather:[0,.75],glassOpacity:[0,1],
   glassBlur:[0,1],width:[0,.14],gap:[0,.12],strength:[0,1],at:[0,1],crop:[0,.95],progress:[0,1],textScale:[.5,1.7],
   customWidth:[1,100],customHeight:[1,100],x:[-1,2],y:[-1,2],count:[1,9],stretchX:[.4,2],stretchY:[.4,2]};
 const nestedKeys=new Set(['player','background','border','effect','grid']);
@@ -35,6 +35,8 @@ function safeDesign(object,depth=0){
       });
     }
   }
+  if(clean.group&&!/^[0-9a-f-]{36}$/i.test(clean.group))delete clean.group;
+  if(clean.mergeBlend&&!['source-over','multiply','screen','overlay','soft-light'].includes(clean.mergeBlend))delete clean.mergeBlend;
   if(clean.window&&!(clean.window.length===2&&clean.window.every(item=>numberBetween(item,.01,100))))delete clean.window;
   if(clean.grid){
     if(![1,2,3,4,6,9].includes(clean.grid.count))delete clean.grid;

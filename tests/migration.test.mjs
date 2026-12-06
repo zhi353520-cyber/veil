@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {startStaticOrigin} from './static-origin.mjs';
+import release from '../app/version.json' with { type:'json' };
+const {version:releaseVersion}=release;
 
 const legacy=process.env.VEIL_V01_APP;
 const current=fileURLToPath(new URL('../app',import.meta.url));
@@ -59,7 +61,7 @@ test('V0.1 upgrade via the offline resource refresh retains original bytes, edit
       context=await launch();
       page=await context.newPage();
       await page.goto(url);
-      assert.equal(await page.locator('.version').innerText(),'V0.4.2',JSON.stringify(requests));
+      assert.equal(await page.locator('.version').innerText(),'V'+releaseVersion,JSON.stringify(requests));
       await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
       const after=await records();
       assert.deepEqual(after,before);

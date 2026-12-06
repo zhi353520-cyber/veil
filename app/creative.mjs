@@ -41,8 +41,8 @@ export function designCollage(edit,family,design,{preview=false}={}){
   const recipe=STUDIO_SCENES[design.id]??SCENES[design.id];
   if(!recipe||!family.designs.some(item=>item.id===design.id))return false;
   const [ratio,bg,specs]=recipe;
-  const old=edit.layers.filter(layer=>!layer.templatePart || (!layer.kind&&layer.asset) || layer.locked);
-  const candidates=old.filter(layer=>!layer.kind&&layer.asset&&!layer.locked);
+  const old=edit.layers.filter(layer=>layer.group || !layer.templatePart || (!layer.kind&&layer.asset) || layer.locked);
+  const candidates=old.filter(layer=>!layer.kind&&layer.asset&&!layer.locked&&!layer.group);
   const used=new Set();
   let photoIndex=0;
   const layers=specs.map(spec=>{
@@ -83,6 +83,7 @@ export function customTemplate(edit){
     delete layer.asset;
     delete layer.cover;
     delete layer.maskAsset;
+    if(layer.effect)delete layer.effect.secondary;
     layer.locked=false;
     if(!layer.kind)layer.placeholder=true;
   }
@@ -90,12 +91,17 @@ export function customTemplate(edit){
 }
 
 export function applyCustomTemplate(edit,template){
-  const photos=edit.layers.filter(layer=>!layer.kind&&layer.asset&&!layer.locked);
-  const preserved=edit.layers.filter(layer=>!layer.templatePart || layer.locked || (!layer.kind&&layer.asset));
+  const photos=edit.layers.filter(layer=>!layer.kind&&layer.asset&&!layer.locked&&!layer.group);
+  const preserved=edit.layers.filter(layer=>layer.group || !layer.templatePart || layer.locked || (!layer.kind&&layer.asset));
   const used=new Set();
   let index=0;
+  const groups=new Map();
   const layers=template.layers.map(restored=>{
     const layer={...structuredClone(restored),id:crypto.randomUUID(),templatePart:true};
+    if(layer.group){
+      if(!groups.has(layer.group))groups.set(layer.group,crypto.randomUUID());
+      layer.group=groups.get(layer.group);
+    }
     if(!layer.kind && !layer.linked && photos[index]){
       layer.asset=photos[index].asset;
       used.add(photos[index++].id);
