@@ -32,3 +32,10 @@
 | 字体 | 继续分发前述 Inter、Cormorant Garamond、IBM Plex Mono、Caveat、UnifrakturMaguntia，分别随附上游许可。中文版式仍使用系统字体回退。 |
 
 字体许可放在 `app/vendor/licenses/`，会随 GitHub Pages 静态包分发。模型实验使用的 MediaPipe 权重与运行时未随候选包分发。
+
+## V0.4.2 CREATIVE STUDIO
+
+- app/assets/objects 中 27 件透明 WebP 是为 VÉIL. 独立制作的生成式静物与纹理素材，按主题单独处理、裁切并保留 alpha。源图由三张物件接触表生成。app/assets/studio 中四张 sense-* 照片为同一项目制作的原创演示图，不使用用户照片及参考图的原始人物、平台界面、品牌标志或水印。
+- SENSE、INS、八套新增音乐组件、朋友圈构图和照片效果均由原创代码绘制。引用的 Glassy、Canva、Apple 网站只作设计研究，发行包未包含页面图、平台图标、歌曲、专辑封面或第三方素材包。
+- 字体继续使用离线的 Inter、Cormorant Garamond、IBM Plex Mono、Caveat、UnifrakturMaguntia。许可文件和上游归属随安装包。中文使用设备字体回退。
+- 现有人像检测模型与 EXIF 依赖维持原本许可证。MagicTouch 等主体分割只在独立试验中评估，本轮未随应用部署。

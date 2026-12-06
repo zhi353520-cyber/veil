@@ -1,7 +1,7 @@
 # veil
 VÉIL. Private Photo Studio
 
-## V0.4.1 第二轮验收候选
+## V0.4.2 CREATIVE STUDIO 验收候选
 
 Beauty in subtlety. 美，藏于细微之处。
 
@@ -18,6 +18,7 @@ npm start
 在同一台电脑访问 `http://localhost:3000/`。也可直接使用 `python3 -m http.server 3000 --bind 127.0.0.1 --directory app`，应用无需 npm 安装或构建。iPhone 首次安装需要其能访问的 HTTPS 静态站。独立部署时将 `app/` 内的全部文件部署在同一站点与路径下。
 
 - [使用说明及功能清单](docs/usage.md)
+- [V0.4.2 CREATIVE STUDIO 验收报告](docs/v0.4.2-studio-review.md)
 - [V0.4 第二轮专项优化报告](docs/v0.4-round2.md)
 - [V0.4 第一轮验收报告与发布方案](docs/v0.4-acceptance.md)
 - [V0.4 本地主体分割验证](docs/v0.4-segmentation-evaluation.md)
