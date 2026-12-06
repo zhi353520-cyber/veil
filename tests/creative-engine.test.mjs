@@ -74,7 +74,7 @@ test('edge-connected white is removed, enclosed white artwork and translucent ri
   assert.ok(alpha(13,8)>0&&alpha(13,8)<128);
   assert.equal(splitComponents(result.data,width,height,{join:3}).length,2);
   assert.equal(gridBoxes(result.data,width,height,2,3,true).length,6);
-  assert.equal(ARTWORK.length,66);
+  assert.equal(ARTWORK.length,75);
   assert.equal(new Set(ARTWORK.map(item=>item.id)).size,ARTWORK.length);
 });
 
@@ -88,4 +88,15 @@ test('dark paper removal preserves an enclosed black detail',()=>{
   const result=recoverAlpha(data,w,h);
   assert.equal(result.mode,'black');
   assert.equal(result.data[3],0);assert.equal(result.data[(10*w+10)*4+3],255);
+});
+
+test('Smart Cut keeps neighboring full motifs separate while joining letter strokes',()=>{
+  const width=100,height=50,data=new Uint8ClampedArray(width*height*4);
+  function rect(x,y,w,h){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)data[(j*width+i)*4+3]=255;}
+  rect(4,4,16,16);rect(22,4,16,16);
+  rect(56,20,4,19);rect(62,20,4,19);rect(68,20,4,19);rect(69,16,2,3);
+  const results=splitComponents(data,width,height,{join:8,minPixels:4});
+  assert.equal(results.length,3);
+  assert.ok(results[0].x+results[0].width<=results[1].x);
+  assert.ok(results[2].width>=16);
 });

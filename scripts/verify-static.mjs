@@ -13,7 +13,7 @@ const allowed={'.html':['text/html'],'.css':['text/css'],
   '.js':['text/javascript','application/javascript','application/x-javascript'],
   '.mjs':['text/javascript','application/javascript','application/x-javascript'],
   '.webmanifest':['application/manifest+json','application/json'],
-  '.png':['image/png']};
+  '.png':['image/png'],'.webp':['image/webp']};
 
 async function list(dir,prefix=''){
   const files=[];

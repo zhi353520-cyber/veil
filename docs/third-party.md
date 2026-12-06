@@ -21,3 +21,14 @@
 | UnifrakturMaguntia | Google Fonts v22 拉丁 WOFF2，SIL OFL 1.1，许可文件为 `app/vendor/licenses/unifrakturmaguntia.txt`。中文回退至设备字体。 |
 
 [Caveat 上游](https://github.com/google/fonts/tree/main/ofl/caveat) · [UnifrakturMaguntia 上游](https://github.com/google/fonts/tree/main/ofl/unifrakturmaguntia) · [SIL OFL 1.1](https://openfontlicense.org/)
+
+## V0.4 第二轮新增视觉资源
+
+| 内容 | 来源与分发 |
+| --- | --- |
+| 第二轮 28 套版式、7 种静态播放器图形 | VÉIL. 原创代码绘制。参考图片提炼了构图、材质和排版原则。参考图、人物、账号、标志、歌曲及原作品截图均未纳入发行包。 |
+| 75 项内置素材 | VÉIL. 原创程序图形，源文件为 `app/artwork.mjs`。第二轮新增 9 项主材质，包括银铸坠件、珍珠别针、雕花十字、刺绣、压花玻璃、纸张、胶带和光盘盒，已有链条及羽毛加绘反光与纹路。 |
+| 四张成品预览 WebP | 以生成式图像工具独立制作的样片，主题为楼梯时装、百合静物、银色耳机和雨夜。随应用缓存，用于首页与模板和播放器的示例成品。源素材不是用户上传的参考图，也不会写入用户草稿、替换原片或自动进入导出。 |
+| 字体 | 继续分发前述 Inter、Cormorant Garamond、IBM Plex Mono、Caveat、UnifrakturMaguntia，分别随附上游许可。中文版式仍使用系统字体回退。 |
+
+字体许可放在 `app/vendor/licenses/`，会随 GitHub Pages 静态包分发。模型实验使用的 MediaPipe 权重与运行时未随候选包分发。

@@ -1,10 +1,12 @@
+import {ARTWORK} from './artwork.mjs';
+import {studioSamples} from './studio-samples.mjs';
 import {createLibraryUI} from './library-ui.mjs';
 import {FAMILIES,PLAYERS,makePlayer,designCollage,customTemplate,applyCustomTemplate,gridPlan,independentCell} from './creative.mjs';
 import {zipImages} from './zip.mjs';
 import {watchUpdates} from './updates.mjs';
 import {COLOR,FILTERS,TEXTURE,RATIOS,DEFAULT_PHOTO,DEFAULT_COLLAGE,clamp,makeLayer,validateCalibration} from './model.mjs';
 import {describeCapture,matchesCameraIdentity,matchCalibration,validateCatalog} from './calibration.mjs';
-import {COLLAGE_TEMPLATES,FONTS,MATERIALS,applyTemplate,layerCoordinates,makeExtraLayer,maskPoint,polygonContains,validMask,snapLayer} from './collage.mjs';
+import {COLLAGE_TEMPLATES,FONTS,MATERIALS,applyTemplate,layerCoordinates,layerDimensions,makeExtraLayer,maskPoint,polygonContains,validMask,snapLayer} from './collage.mjs';
 import {setupCamera} from './camera.mjs';
 import {analyzePortrait} from './portrait.mjs';
 import {attachCaptureMetadata,decodePhoto,encodeCanvas} from './image.mjs';
@@ -60,7 +62,9 @@ function notice(text){
   $('toast').textContent=text;$('toast').hidden=false;
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);
 }
-function showDialog(title,body,actions){
+function showDialog(title,body,actions,layout=''){
+  $('dialog').dataset.layout=layout;
+  $('dialog').scrollTop=0;
   const message=el('p',undefined,'dialog-status');
   message.id='dialog-status';message.setAttribute('role','status');
   $('dialog-content').replaceChildren(el('h2',title),body,actions,message);
@@ -79,7 +83,8 @@ const portraitJobs=new WeakMap();
 let catalog=[],savedTemplates=[];
 let advancedCalibration=false,pickerPending=false;
 let originalKey='';
-let maskLayer=null;
+let maskLayer=null,replaceLayerID=null;
+const openLayerSections=new Set();
 let panelOpen=true,filterScroll=0,templateScroll=0,curveChannel='master';
 const filterThumbnails=new WeakMap();
 
@@ -171,9 +176,11 @@ async function loadProject(draft){
 }
 function startEditor(){
   document.body.classList.add('editing');
+  $('workbench').classList.toggle('collaging',!isPhoto());
+  openLayerSections.clear();
   $('home').hidden=true;$('workbench').hidden=false;window.scrollTo(0,0);
   $('project-name').textContent=project.name;
-  tab=isPhoto()?'mirror':'layers';selected=project.edit.layers?.at(-1)?.id??null;band=0;
+  tab=isPhoto()?'mirror':'layers';selected=project.edit.layers?.find(layer=>!layer.kind&&!layer.hidden)?.id??project.edit.layers?.at(-1)?.id??null;band=0;
   filterScroll=templateScroll=0;curveChannel='master';advancedCalibration=false;
   view={zoom:1,x:0,y:0,compare:false,hold:false};resetComparison();
   setFullscreen(false);
@@ -206,10 +213,11 @@ async function finishLeaving(){
 }
 $('brand').onclick=leaveEditor;$('back').onclick=leaveEditor;
 
-function choosePhotos(multiple){
+function choosePhotos(multiple,layerID=null){
+  replaceLayerID=layerID;
   pickerPending=true;photoPicker.multiple=multiple;photoPicker.value='';photoPicker.click();
 }
-photoPicker.addEventListener('cancel',()=>{pickerPending=false;updates.whenIdle();});
+photoPicker.addEventListener('cancel',()=>{pickerPending=false;replaceLayerID=null;updates.whenIdle();});
 const openCamera=setupCamera((file,flip,facing)=>importPhotos([file],{flip,facing}));
 $('import').onclick=()=>{
   if(loading||project)return;
@@ -231,13 +239,15 @@ async function thumbnail(decoded){
 }
 photoPicker.onchange=()=>{
   pickerPending=false;
-  return importPhotos(Array.from(photoPicker.files));
+  const layerID=replaceLayerID;replaceLayerID=null;
+  return importPhotos(Array.from(photoPicker.files),null,layerID);
 };
-async function importPhotos(files,capture){
+async function importPhotos(files,capture,layerID){
   if(loading||!files.length) return;
   loading=true;
   const collage=project?.type==='collage';
-  const count=collage?Math.min(12-project.assets.length,32-project.edit.layers.length+project.edit.layers.filter(layer=>layer.placeholder&&!layer.kind&&!layer.asset&&!layer.locked).length,files.length):1;
+  const replaced=collage&&layerID?project.edit.layers.find(layer=>layer.id===layerID&&!layer.kind&&!layer.locked):null;
+  const count=replaced?Math.min(1,12-project.assets.length):collage?Math.min(12-project.assets.length,32-project.edit.layers.length+project.edit.layers.filter(layer=>layer.placeholder&&!layer.kind&&!layer.asset&&!layer.locked).length,files.length):1;
   if(count<files.length) notice('每个拼贴最多 12 张原片、32 个图层。');
   const before=collage?copy(project.edit):null;
   try{
@@ -251,7 +261,7 @@ async function importPhotos(files,capture){
         project.assets.push(id);
         if(thumb) project.thumb=thumb;
         if(collage){
-          const slot=project.edit.layers.find(layer=>layer.placeholder&&!layer.kind&&!layer.asset&&!layer.locked);
+          const slot=replaced??project.edit.layers.find(layer=>layer.placeholder&&!layer.kind&&!layer.asset&&!layer.locked);
           const layer=slot??makeLayer(id,project.edit.layers.length);
           if(slot)slot.asset=id;else project.edit.layers.push(layer);
           selected=layer.id;
@@ -348,6 +358,17 @@ function paint(){
     updateView();
   }catch(error){report(error);}
 }
+function locateSelection(){
+  const mark=$('selection-frame');
+  const layer=project?.edit.layers?.find(item=>item.id===selected&&!item.hidden);
+  mark.hidden=!layer||!!maskLayer||$('workbench').classList.contains('fullscreen');
+  if(mark.hidden)return;
+  const box=$('preview').getBoundingClientRect(),base=stage.getBoundingClientRect();
+  const [w,h]=layerDimensions(layer,assets.get(layer.asset),box.width,box.height);
+  mark.style.cssText='left:'+(box.left-base.left+layer.x*box.width-w/2)+'px;top:'+(box.top-base.top+layer.y*box.height-h/2)+
+    'px;width:'+w+'px;height:'+h+'px;transform:rotate('+layer.angle+'deg)';
+  mark.dataset.locked=String(layer.locked);
+}
 function updateView(){
   const transform='translate('+view.x+'px,'+view.y+'px) scale('+view.zoom+')';
   for(const id of ['preview','original'])$(id).style.transform=transform;
@@ -356,6 +377,7 @@ function updateView(){
   const fraction=Number($('comparison').value);
   original.style.clipPath=view.hold?'none':'inset(0 '+(100-fraction)+'% 0 0)';
   $('compare-line').hidden=!view.compare||view.hold;
+  locateSelection();
   if(view.compare){
     const rect=$('preview').getBoundingClientRect();
     $('compare-line').style.left=(rect.left-stage.getBoundingClientRect().left+rect.width*fraction/100)+'px';
@@ -446,7 +468,7 @@ function sync(resetScroll=false){
   syncHistory();
   const options=isPhoto()?[
     ['mirror','镜像'],['face','人像'],['color','调色'],['filter','滤镜'],['texture','质感'],['crop','裁剪']
-  ]:[['layers','图层','collage'],['layout','画布','crop']];
+  ]:[['add','添加','import'],['layers','图层','collage'],['layout','画布','crop']];
   const tabScroll=$('tabs').scrollLeft;
   $('tabs').replaceChildren(...options.map(([id,label,glyph])=>{
     const item=button('',()=>{const changed=tab!==id;if(changed)stopMask();tab=id;setPanelOpen(true);sync(changed);},'tab');
@@ -457,7 +479,7 @@ function sync(resetScroll=false){
   $('tabs').scrollLeft=tabScroll;
   const panel=$('panel'),panelScroll=resetScroll?0:panel.scrollTop;
   panel.replaceChildren();
-  const draw={mirror:mirrorPanel,face:facePanel,color:colorPanel,filter:filterPanel,texture:texturePanel,crop:cropPanel,layers:layersPanel,layout:layoutPanel};
+  const draw={mirror:mirrorPanel,face:facePanel,color:colorPanel,filter:filterPanel,texture:texturePanel,crop:cropPanel,layers:layersPanel,layout:layoutPanel,add:addPanel};
   draw[tab](panel,project.edit);
   panel.scrollTop=panelScroll;
 }
@@ -744,36 +766,88 @@ function downloadFile(blob,name){
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 
-function showCreative(inspiration=false){
-  const body=el('div'),actions=dialogActions(),catalogRail=el('div',undefined,'creative-gallery');
-  const familySelect=field(body,'模板风格',select(FAMILIES.map(f=>[f.id,f.label]),inspiration?'editorial':'swag'));
-  body.append(catalogRail);
-  const draw=()=>{
-    catalogRail.replaceChildren();
-    const family=FAMILIES.find(item=>item.id===familySelect.value);
-    for(const design of family.designs){
-      const preview=el('canvas');
-      preview.setAttribute('aria-hidden','true');
-      const edit=copy(DEFAULT_COLLAGE);
-      designCollage(edit,family,design);
-      renderTo(preview,{type:'collage',edit},new Map(),144,edit.ratio==='1:1'?144:180,{placeholder:true});
-      const tile=button(design.title,()=>{
-        if(!project){
-          createCreative(design.title,edit=>designCollage(edit,family,design));
-        }else{
-          if(!designCollage(copy(project.edit),family,design)){notice('图层空间不足。请减少图层后应用。');return;}
-          action('应用创意模板 · '+design.title,edit=>{
-            designCollage(edit,family,design);
-            selected=edit.layers.find(layer=>!layer.kind)?.id??null;
-          });
-          closeDialog();
-        }
-      },'choice creative-preview');
-      tile.prepend(preview);catalogRail.append(tile);
+const templateEntries=FAMILIES.flatMap(family=>family.designs.map(design=>({family,design})));
+let templateFavorites=[],templateRecent=[];
+const previewScenes=new Map();
+
+function sampleCanvas(entry,size=320){
+  const canvas=el('canvas');
+  canvas.setAttribute('aria-hidden','true');
+  const draw=sample=>{
+    let edit=previewScenes.get(entry.design.id);
+    if(!edit){
+      edit=copy(DEFAULT_COLLAGE);
+      designCollage(edit,entry.family,entry.design,{preview:true});previewScenes.set(entry.design.id,edit);
     }
+    const [w,h]=outputSize({type:'collage',edit},sample),scale=size/Math.max(w,h);
+    if(canvas.isConnected)renderTo(canvas,{type:'collage',edit},sample,Math.round(w*scale),Math.round(h*scale),{placeholder:true});
   };
-  familySelect.onchange=draw;draw();
-  creativeFonts.then(draw);
+  Promise.all([studioSamples(),creativeFonts]).then(([sample])=>draw(sample)).catch(report);
+  return canvas;
+}
+
+function useCreative(entry){
+  const {family,design}=entry;
+  if(!project){
+    createCreative(design.title,edit=>designCollage(edit,family,design));
+  }else{
+    if(!designCollage(copy(project.edit),family,design)){notice('图层空间不足。请减少图层后应用。');return;}
+    action('应用创意模板 · '+design.title,edit=>{
+      designCollage(edit,family,design);selected=edit.layers.find(layer=>!layer.kind)?.id??null;
+    });
+    closeDialog();
+  }
+  templateRecent=[design.id,...templateRecent.filter(id=>id!==design.id)].slice(0,18);
+  void writeSetting('creative-recent',templateRecent).catch(report);
+}
+
+function templateDetail(entry,back){
+  const {design,family}=entry;
+  const body=el('div',undefined,'template-detail'),actions=dialogActions();
+  body.append(sampleCanvas(entry,680),el('p',family.label,'studio-eyebrow'),
+    el('p','此处为示例成品。使用模板后，可把照片、文字和装饰换成自己的内容。'));
+  const favorite=button('',async()=>{
+    const next=templateFavorites.includes(design.id)?templateFavorites.filter(id=>id!==design.id):[...templateFavorites,design.id];
+    favorite.disabled=true;
+    try{await writeSetting('creative-favorites',next);templateFavorites=next;state();}
+    catch(error){report(error);}
+    finally{favorite.disabled=false;}
+  });
+  const state=()=>{
+    const liked=templateFavorites.includes(design.id);
+    favorite.textContent=liked?'已收藏':'收藏模板';favorite.setAttribute('aria-pressed',String(liked));
+  };
+  state();
+  actions.append(button('返回图库',back),favorite,button('使用模板',()=>useCreative(entry),'button primary'));
+  showDialog(design.title,body,actions,'gallery');
+}
+
+function showCreative(initial='featured'){
+  const body=el('div',undefined,'creative-catalog'),actions=dialogActions(),gallery=el('div',undefined,'creative-gallery');
+  const categories=el('div',undefined,'category-rail');
+  categories.setAttribute('aria-label','模板风格');
+  let current=initial,limit=8;
+  body.append(categories,gallery);
+  const tabs=[['featured','精选'],['favorites','收藏'],['recent','最近使用'],...FAMILIES.map(f=>[f.id,f.label])];
+  function draw(){
+    gallery.replaceChildren();
+    for(const btn of categories.children)btn.setAttribute('aria-pressed',String(btn.dataset.category===current));
+    const entries=current==='featured'?templateEntries:
+      current==='favorites'?templateEntries.filter(item=>templateFavorites.includes(item.design.id)):
+      current==='recent'?templateRecent.map(id=>templateEntries.find(item=>item.design.id===id)).filter(Boolean):
+      templateEntries.filter(item=>item.family.id===current);
+    for(const entry of entries.slice(0,limit)){
+      const tile=button('',()=>templateDetail(entry,()=>showCreative(current)),'creative-preview gallery-card');
+      tile.setAttribute('aria-label',entry.design.title);
+      tile.append(sampleCanvas(entry),el('span',entry.design.title),el('small',entry.family.label));gallery.append(tile);
+    }
+    if(!entries.length)gallery.append(el('p',current==='favorites'?'还没有收藏模板。':'使用过的模板会显示在这里。'));
+    if(entries.length>limit)gallery.append(button('查看更多模板',()=>{limit+=8;draw();}));
+  }
+  for(const [id,label] of tabs){
+    const chip=choice(label,id===current,()=>{current=id;limit=8;draw();});
+    chip.dataset.category=id;categories.append(chip);
+  }
   const personal=el('div',undefined,'dialog-buttons');
   if(savedTemplates.length){
     const saved=field(body,'我的模板',select(savedTemplates.map(entry=>[entry.id,entry.name]),savedTemplates[0].id));
@@ -787,23 +861,33 @@ function showCreative(inspiration=false){
       }
     }));
   }
-  if(project){
-    personal.append(button('保存当前为模板',()=>{
-      const save=el('div'),name=field(save,'模板名称',el('input')),buttons=dialogActions();
-      name.value=project.name;name.maxLength=40;
-      buttons.append(button('返回模板',()=>showCreative()),button('保存模板',async()=>{
-        if(!name.value.trim()){notice('请输入模板名称。');return;}
-        const next=[...savedTemplates,{id:crypto.randomUUID(),name:name.value.trim(),edit:customTemplate(project.edit)}];
-        try{
-          await writeSetting('creative-templates',next);savedTemplates=next;showCreative();notice('模板已保存在本机。');
-        }catch(error){report(error);}
-      },'button primary'));
-      showDialog('保存个人模板',save,buttons);
-    }));
-  }
+  if(project)personal.append(button('保存当前为模板',()=>{
+    const save=el('div'),name=field(save,'模板名称',el('input')),buttons=dialogActions();
+    name.value=project.name;name.maxLength=40;
+    buttons.append(button('返回模板',()=>showCreative(current)),button('保存模板',async()=>{
+      if(!name.value.trim()){notice('请输入模板名称。');return;}
+      const next=[...savedTemplates,{id:crypto.randomUUID(),name:name.value.trim(),edit:customTemplate(project.edit)}];
+      try{
+        await writeSetting('creative-templates',next);savedTemplates=next;showCreative(current);notice('模板已保存在本机。');
+      }catch(error){report(error);}
+    },'button primary'));
+    showDialog('保存个人模板',save,buttons);
+  }));
   body.append(personal);
   actions.append(button('关闭',closeDialog));
-  showDialog(inspiration?'灵感精选':'创意模板',body,actions);
+  showDialog('创意模板',body,actions,'gallery');
+  draw();
+  categories.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+function homeInspiration(){
+  for(const id of ['swag-1','ethereal-1','editorial-1','social-1']){
+    const entry=templateEntries.find(item=>item.design.id===id);
+    const tile=button('',()=>templateDetail(entry,()=>showCreative()),'gallery-card');
+    tile.setAttribute('aria-label','灵感 · '+entry.design.title);
+    tile.append(sampleCanvas(entry,380),el('span',entry.design.title));
+    $('inspiration-rail').append(tile);
+  }
 }
 
 function showPlayers(){
@@ -811,13 +895,21 @@ function showPlayers(){
   for(const [kind,label] of Object.entries(PLAYERS)){
     const preview=el('canvas');
     preview.setAttribute('aria-hidden','true');
-    const layer=makePlayer(kind);
+    const layer={...makePlayer(kind),scale:.94};
     const edit={...DEFAULT_COLLAGE,bg:'#f1f0ed',layers:[layer]};
-    renderTo(preview,{type:'collage',edit},new Map(),148,108);
+    layer.cover=kind==='pocket'||kind==='glass'?'rain':'metal';
+    Promise.all([studioSamples(),creativeFonts]).then(([sample])=>{
+      if(preview.isConnected)renderTo(preview,{type:'collage',edit},sample,290,240);
+    }).catch(report);
     const tile=button(label,()=>{
-      if(!project)createCreative(label,e=>{e.ratio='4:5';e.layers=[makePlayer(kind)];});
+      if(!project)createCreative(label,e=>{
+        e.ratio=kind==='cd'||kind==='vinyl'?'1:1':'4:5';
+        e.bg=kind==='vinyl'?'#aaa29e':kind==='glass'?'#9fa6af':'#e8e4db';
+        e.layers=[{...makePlayer(kind),scale:.90}];
+      });
       else {
         if(project.edit.layers.length>=32){notice('图层空间不足。');return;}
+        tab='layers';
         action('添加音乐播放器',e=>{const player=makePlayer(kind);e.layers.push(player);selected=player.id;});
         closeDialog();
       }
@@ -825,7 +917,7 @@ function showPlayers(){
     tile.prepend(preview);body.append(tile);
   }
   actions.append(button('关闭',closeDialog));
-  showDialog('音乐播放器设计',body,actions);
+  showDialog('音乐播放器设计',body,actions,'gallery');
 }
 
 function showGrid(){
@@ -876,7 +968,7 @@ function showGridExport(){
   showDialog('批量导出朋友圈配图',body,actions);
 }
 
-for(const [id,handler] of [['creative-templates',()=>showCreative()],['creative-inspiration',()=>showCreative(true)],
+for(const [id,handler] of [['creative-templates',()=>showCreative()],['creative-inspiration',()=>showCreative()],
   ['creative-grid',showGrid],['creative-player',showPlayers]])$(id).onclick=()=>{if(!loading&&!project)handler();};
 
 const library=createLibraryUI({el,button,field,select,number,controls,notice,report,showDialog,closeDialog,
@@ -885,6 +977,7 @@ const library=createLibraryUI({el,button,field,select,number,controls,notice,rep
   appendStock:items=>{
     const available=32-project.edit.layers.length;
     if(!available){notice('当前画布图层已满。');return;}
+    tab='layers';
     action('添加内置素材',edit=>{
       for(const item of items.slice(0,available)){
         const layer={...makeExtraLayer('artwork',''),artwork:item.id,name:item.name,window:[1,1],
@@ -893,7 +986,7 @@ const library=createLibraryUI({el,button,field,select,number,controls,notice,rep
       }
     });
   }});
-$('creative-library').onclick=()=>{if(!loading&&!project)library.showLibrary();};
+$('creative-library').onclick=()=>{if(!loading&&!project)library.showLibrary('private');};
 function layoutPanel(panel,edit){
   heading(panel,'COLLAGE STUDIO','拼贴画布');
   controls(panel,...[...RATIOS,'自定义'].map(r=>choice(r,edit.ratio===r,()=>action('画布比例 · '+r,e=>e.ratio=r))));
@@ -931,6 +1024,7 @@ function layoutPanel(panel,edit){
 }
 function addLayer(kind,value){
   if(project.edit.layers.length>=32){notice('最多可编辑 32 个图层。');return;}
+  tab='layers';
   action(kind==='text'?'添加文字':'添加素材 · '+value,edit=>{
     const layer=makeExtraLayer(kind,value);
     edit.layers.push(layer);selected=layer.id;
@@ -941,24 +1035,34 @@ function updateLayer(label,update){
   stopMask();
   action(label,update);
 }
-function layersPanel(panel,edit){
-  heading(panel,'COLLAGE STUDIO','自由拼贴');
+function addPanel(panel){
+  panel.append(el('h3','添加到画布'));
   controls(panel,button('添加照片',()=>choosePhotos(true),'button primary'),button('添加文字',()=>addLayer('text','文字')));
   controls(panel,button('音乐播放器',showPlayers),button('素材库',()=>library.showLibrary()));
   const stock=select(MATERIALS.slice(1).map(name=>[name,name]),'透明玻璃');
   stock.setAttribute('aria-label','素材类型');
   controls(panel,stock,button('添加素材',()=>addLayer('material',stock.value)));
+}
+function layersPanel(panel,edit){
+  const more=(title,parent)=>{
+    const details=el('details');details.open=openLayerSections.has(title);
+    details.append(el('summary',title));parent.append(details);
+    details.ontoggle=()=>{if(details.isConnected){if(details.open)openLayerSections.add(title);else openLayerSections.delete(title);}};
+    return details;
+  };
+  controls(panel,button('添加照片',()=>choosePhotos(true),'button primary'),
+    button('添加文字',()=>addLayer('text','文字')),button('音乐播放器',showPlayers),button('素材库',()=>library.showLibrary()));
   const list=el('div',undefined,'layers');
   panel.append(list);
   for(const layer of [...edit.layers].reverse()){
     const name=layer.kind==='text'?layer.text||'文字':layer.kind==='material'?layer.material:layer.kind==='player'?PLAYERS[layer.style]:layer.kind==='motif'?'版面装饰':layer.kind==='artwork'?layer.name:assets.get(layer.asset)?.name??'照片占位';
     list.append(choice((layer.locked?'已锁定 · ':'')+(layer.hidden?'已隐藏 · ':'')+name,selected===layer.id,()=>{
-      stopMask();selected=layer.id;sync();
+      stopMask();selected=layer.id;sync();queuePaint();
     }));
   }
   const layer=edit.layers.find(item=>item.id===selected);
   if(!layer)return;
-  const actions=section(panel,'图层设置');
+  let actions=section(panel);
   controls(actions,button(layer.locked?'解锁':'锁定',()=>updateLayer('切换图层锁定',()=>layer.locked=!layer.locked)),
     button(layer.hidden?'显示图层':'隐藏图层',()=>updateLayer('切换图层可见性',()=>layer.hidden=!layer.hidden)));
   if(layer.locked)return;
@@ -973,6 +1077,12 @@ function layersPanel(panel,edit){
       e.layers.push(duplicate);selected=duplicate.id;
     });
   }),button('删除',()=>updateLayer('移除图层',e=>{e.layers=e.layers.filter(item=>item!==layer);selected=e.layers.at(-1)?.id??null;})));
+  if(!layer.kind){
+    controls(actions,button('替换照片',()=>choosePhotos(false,layer.id)),
+      choice('水平镜像图层',!!layer.flipX,()=>updateLayer('水平镜像图层',()=>layer.flipX=!layer.flipX)));
+  }
+  const form=actions;
+  actions=more('高级参数',actions);
   const modes=[['source-over','正常'],['multiply','正片叠底'],['screen','滤色'],['overlay','叠加'],['soft-light','柔光']];
   field(actions,'混合模式',select(modes,layer.blend)).onchange=e=>updateLayer('混合模式',()=>layer.blend=e.target.value);
   if(edit.grid?.mode==='independent')field(actions,'指定朋友圈格号',select([['','按图层位置'],
@@ -981,19 +1091,19 @@ function layersPanel(panel,edit){
   if(layer.kind==='player'){
     const player=layer.player;
     field(actions,'播放器样式',select(Object.entries(PLAYERS),layer.style)).onchange=e=>updateLayer('播放器样式',()=>layer.style=e.target.value);
-    for(const [key,label] of [['title','歌曲名称'],['artist','歌手名称'],['duration','歌曲时长']]){
-      const input=el('input');input.value=player[key];input.maxLength=75;
-      field(actions,label,input).onchange=()=>updateLayer(label,()=>player[key]=input.value);
+    for(const [key,label] of [['title','歌曲名称'],['artist','歌手名称'],['elapsed','播放时间'],['duration','歌曲时长']]){
+      const input=el('input');input.value=player[key]??'';input.maxLength=75;
+      field(form,label,input).onchange=()=>updateLayer(label,()=>player[key]=input.value);
     }
     for(const [key,label] of [['ink','播放器文字颜色'],['background','播放器背景颜色']]){
       const input=el('input');input.type='color';input.value=player[key];
       field(actions,label,input).onchange=()=>updateLayer(label,()=>player[key]=input.value);
     }
     slider(actions,'播放进度',player.progress,0,1,.01,value=>player.progress=value);
-    field(actions,'照片封面',select([['','原创默认纹样'],...[...assets].map(([id,photo])=>[id,photo.name])],layer.cover??'')).onchange=e=>
+    field(form,'照片封面',select([['','原创默认纹样'],...[...assets].map(([id,photo])=>[id,photo.name])],layer.cover??'')).onchange=e=>
       updateLayer('更换播放器封面',()=>layer.cover=e.target.value);
     const cover=el('input');cover.type='file';cover.accept='image/*';
-    field(actions,'导入本地封面',cover).onchange=async()=>{
+    field(form,'导入本地封面',cover).onchange=async()=>{
       const file=cover.files[0];
       if(!file||loading)return;
       if(project.assets.length>=12){notice('当前画布已达到 12 张照片的上限。');return;}
@@ -1009,7 +1119,7 @@ function layersPanel(panel,edit){
     };
   }else if(layer.kind==='text'){
     const input=el('textarea');input.value=layer.text;input.maxLength=120;input.id='layer-text';
-    field(actions,'图层文字',input).onchange=()=>{
+    field(form,'图层文字',input).onchange=()=>{
       const before=copy(edit);
       layer.text=input.value;
       record(before,'编辑文字',false);
@@ -1031,12 +1141,17 @@ function layersPanel(panel,edit){
       updateLayer('改变文字质地',()=>layer.finish=e.target.value);
     const outline=el('input');outline.type='color';outline.value=layer.strokeColor??'#f7f3ec';
     field(actions,'文字描边颜色',outline).onchange=()=>updateLayer('文字描边颜色',()=>layer.strokeColor=outline.value);
-  }else{
+  }else if(!layer.kind||layer.kind==='material'){
     const materials=layer.kind==='material'?MATERIALS.slice(1):MATERIALS;
     field(actions,layer.kind==='material'?'素材':'照片装饰',select(materials.map(name=>[name,name]),layer.material??'无')).onchange=e=>
       updateLayer('选择材质',()=>layer.material=e.target.value);
   }
   if(layer.kind==='artwork'||layer.kind==='motif'){
+    const replacer=select([['','选择其他素材'],...ARTWORK.map(item=>[item.id,item.name])],layer.artwork??'');
+    field(actions,'替换装饰',replacer).onchange=()=>{
+      const item=ARTWORK.find(entry=>entry.id===replacer.value);
+      if(item)updateLayer('替换装饰',()=>Object.assign(layer,{kind:'artwork',artwork:item.id,name:item.name,window:[1,1]}));
+    };
     const tint=el('input');tint.type='color';tint.value=layer.tint??'#a8a7b1';
     field(actions,'素材颜色',tint).onchange=()=>updateLayer('素材变色',()=>layer.tint=tint.value);
     if(layer.kind==='artwork'&&layer.tint)controls(actions,button('恢复原色',()=>updateLayer('恢复素材原色',()=>delete layer.tint)));
@@ -1050,8 +1165,7 @@ function layersPanel(panel,edit){
       sync();
     }));
     if(maskLayer===layer.id)actions.append(el('p','在照片上拖动，沿要保留的区域画一圈后松手。'));
-    controls(actions,choice('水平镜像图层',!!layer.flipX,()=>updateLayer('水平镜像图层',()=>layer.flipX=!layer.flipX)),
-      choice('垂直镜像图层',!!layer.flipY,()=>updateLayer('垂直镜像图层',()=>layer.flipY=!layer.flipY)));
+    controls(actions,choice('垂直镜像图层',!!layer.flipY,()=>updateLayer('垂直镜像图层',()=>layer.flipY=!layer.flipY)));
     slider(actions,'居中裁剪',layer.crop,0,.95,.01,value=>layer.crop=value);
     slider(actions,'裁剪横向',layer.cropX??0,-1,1,.02,value=>layer.cropX=value);
     slider(actions,'裁剪纵向',layer.cropY??0,-1,1,.02,value=>layer.cropY=value);
@@ -1136,7 +1250,7 @@ stage.onpointerdown=event=>{
       return Math.abs(px)<=.5&&Math.abs(py)<=.5;
     });
     if(hit){
-      selected=hit.id;sync();
+      selected=hit.id;queuePaint();
       if(!hit.locked){gesture={type:'layer',layer:hit,before:copy(edit),x,y,initialX:hit.x,initialY:hit.y};return;}
     }
   }
@@ -1203,7 +1317,10 @@ function releasePointer(event){
   if(!pointers.delete(event.pointerId))return;
   const g=gesture;gesture=null;
   $('snap-x').hidden=$('snap-y').hidden=true;
-  if(g?.type==='layer'||g?.type==='layer-pinch')record(g.before,g.type==='layer'?'移动图层':'缩放及旋转图层');
+  if(g?.type==='layer'||g?.type==='layer-pinch'){
+    record(g.before,g.type==='layer'?'移动图层':'缩放及旋转图层',false);
+    sync();
+  }else if(!isPhoto()&&project&&event.type==='pointerup'&&!pointers.size){sync();}
   if(g?.type==='mask'&&maskLayer){
     stopMask();
     if(event.type==='pointerup'&&validMask(g.points)){
@@ -1316,6 +1433,9 @@ const updates=watchUpdates(appVersion,
   });
 for(const id of ['dialog','camera-dialog'])$(id).addEventListener('close',()=>updates.whenIdle());
 const catalogReady=readSetting('calibration-catalog').then(value=>{catalog=value??[];}).catch(()=>{});
+readSetting('creative-favorites').then(value=>{templateFavorites=value??[];}).catch(()=>{});
+readSetting('creative-recent').then(value=>{templateRecent=value??[];}).catch(()=>{});
 readSetting('creative-templates').then(value=>{savedTemplates=value??[];}).catch(()=>{});
 readSetting('presets').then(value=>{presets=value??[];}).catch(()=>{});
 showHome();
+homeInspiration();

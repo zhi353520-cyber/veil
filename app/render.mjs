@@ -441,7 +441,7 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
   for(const layer of edit.layers){
     if(layer.hidden)continue;
     const photo=assets.get(layer.asset);
-    if(!photo&&!layer.kind&&!placeholder&&!layer.placeholder)continue;
+    if(!photo&&!layer.kind&&!placeholder&&(!layer.placeholder||exporting))continue;
     const [w,h]=layerBox(layer,photo,width,height);
     ctx.save();
     ctx.translate(layer.x*width,layer.y*height);

@@ -89,13 +89,16 @@ export function clampBox(box,width,height){
 }
 
 function related(a,b,gap){
-  const dx=Math.max(a.x,b.x)-Math.min(a.x+a.width,b.x+b.width);
-  const dy=Math.max(a.y,b.y)-Math.min(a.y+a.height,b.y+b.height);
-  const sameBaseline=Math.abs(a.y+a.height-b.y-b.height)<Math.max(a.height,b.height)*.46;
-  const similar= Math.min(a.height,b.height)>=Math.max(a.height,b.height)*.45;
-  const letterPair=similar&&sameBaseline&&dy<0&&dx<=Math.min(gap,Math.max(a.height,b.height)*.36);
-  const overlapOrAccent=dx<0&&dy<=Math.min(gap,Math.max(a.height,b.height)*.18);
-  return letterPair||overlapOrAccent;
+  const overlapX=Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x);
+  const overlapY=Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y);
+  if(overlapX>0&&overlapY>0&&overlapX*overlapY>=Math.min(area(a),area(b))*.42)return true;
+  const height=Math.max(a.height,b.height);
+  const narrow=a.width/a.height<.87&&b.width/b.height<.87;
+  const similar=Math.min(a.height,b.height)>height*.51;
+  const baseline=Math.abs(a.y+a.height-b.y-b.height)<height*.19;
+  const letterPair=narrow&&similar&&baseline&&overlapY>height*.43&&-overlapX<=Math.min(gap,height*.21);
+  const accent=overlapX>Math.min(a.width,b.width)*.5&&Math.min(a.height,b.height)<height*.34&&-overlapY<=Math.min(gap,height*.25);
+  return letterPair||accent;
 }
 
 export function splitComponents(data,width,height,{minPixels=18,join=8,padding=2,max=48}={}){
@@ -117,17 +120,37 @@ export function splitComponents(data,width,height,{minPixels=18,join=8,padding=2
     if(tail>=minPixels)boxes.push({x:x1,y:y1,width:x2-x1+1,height:y2-y1+1});
   }
   const regions=boxes.sort((a,b)=>area(b)-area(a)).slice(0,Math.max(max*4,max));
-  for(let a=0;a<regions.length;a++){
-    for(let b=a+1;b<regions.length;){
-      if(join&&related(regions[a],regions[b],join)){
-        regions[a]=combineBoxes([regions[a],regions[b]]);
-        regions.splice(b,1);b=a+1;
-      }else b++;
+  const parents=regions.map((_,index)=>index);
+  function root(index){
+    while(parents[index]!==index)index=parents[index];
+    return index;
+  }
+  if(join>0)for(let a=0;a<regions.length;a++){
+    for(let b=a+1;b<regions.length;b++){
+      if(related(regions[a],regions[b],join))parents[root(b)]=root(a);
     }
   }
-  return regions.sort((a,b)=>area(b)-area(a)).slice(0,max).map(box=>{
-    const x=Math.max(0,box.x-padding),y=Math.max(0,box.y-padding);
-    return {x,y,width:Math.min(width,box.x+box.width+padding)-x,height:Math.min(height,box.y+box.height+padding)-y};
+  const groups=new Map();
+  for(const [index,region] of regions.entries()){
+    const key=root(index),group=groups.get(key)??[];
+    group.push(region);groups.set(key,group);
+  }
+  const joined=[...groups.values()].map(combineBoxes);
+  return joined.sort((a,b)=>area(b)-area(a)).slice(0,max).map(box=>{
+    let left=Math.max(0,box.x-padding),top=Math.max(0,box.y-padding);
+    let right=Math.min(width,box.x+box.width+padding),bottom=Math.min(height,box.y+box.height+padding);
+    for(const neighbor of joined){
+      const nx=neighbor.x+neighbor.width,ny=neighbor.y+neighbor.height;
+      if(neighbor.y<box.y+box.height&&ny>box.y){
+        if(nx<=box.x)left=Math.max(left,Math.ceil((nx+box.x)/2));
+        if(neighbor.x>=box.x+box.width)right=Math.min(right,Math.ceil((neighbor.x+box.x+box.width)/2));
+      }
+      if(neighbor.x<box.x+box.width&&nx>box.x){
+        if(ny<=box.y)top=Math.max(top,Math.ceil((ny+box.y)/2));
+        if(neighbor.y>=box.y+box.height)bottom=Math.min(bottom,Math.ceil((neighbor.y+box.y+box.height)/2));
+      }
+    }
+    return {x:left,y:top,width:right-left,height:bottom-top};
   }).sort((a,b)=>Math.abs(a.y-b.y)<height*.045?a.x-b.x:a.y-b.y);
 }
 
@@ -172,4 +195,23 @@ export function extractRegions(input,width,height,{mode,rows,columns,autoGrid,jo
     mode==='components'?splitComponents(result.data,width,height,{join,minPixels:Math.max(6,width*height/80000)}):
       [{x:0,y:0,width,height}];
   return {...result,boxes};
+}
+
+export function brushPixels(work,original,x,y,radius,mode,patch,box={x:0,y:0,width:work.width,height:work.height}){
+  const {width,height,data}=work;
+  const extent=Math.ceil(radius);
+  for(let row=Math.max(box.y,Math.floor(y)-extent);row<Math.min(height,box.y+box.height,Math.ceil(y)+extent+1);row++){
+    for(let col=Math.max(box.x,Math.floor(x)-extent);col<Math.min(width,box.x+box.width,Math.ceil(x)+extent+1);col++){
+      const distance=Math.hypot(col-x,row-y);
+      if(distance>radius)continue;
+      const offset=(row*width+col)*4;
+      if(!patch.has(offset))patch.set(offset,data.slice(offset,offset+4));
+      const weight=Math.min(1,(1-distance/radius)*3);
+      const alpha=patch.get(offset)[3];
+      if(mode==='restore'){
+        for(let j=0;j<3;j++)data[offset+j]=original.data[offset+j];
+        data[offset+3]=alpha+(original.data[offset+3]-alpha)*weight;
+      }else data[offset+3]=Math.min(data[offset+3],alpha*(1-weight));
+    }
+  }
 }

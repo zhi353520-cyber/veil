@@ -10,7 +10,10 @@ const sets=[
   ['数码与胶片','disc',['虹彩光盘','半透备用盘','黑胶唱片','迷你光盘','双叠圆盘','唱片标签']],
   ['数码与胶片','device',['便携耳机','掌上数码相机','随身音响','磁带盒','数码显示屏','复古取景器']],
   ['符号与纹理','symbol',['睫毛剪影','斜织蜘蛛网','对称蝴蝶','流光十字','轨道星群','叠影黑星']],
-  ['符号与纹理','print',['重影字样','扫描标题','签名波纹','打印日期','复印网点','错版编号']]
+  ['符号与纹理','print',['重影字样','扫描标题','签名波纹','打印日期','复印网点','错版编号']],
+  ['银饰','metalwork',['银铸花坠','珍珠别针','雕花十字']],
+  ['布纹与纸','atelier',['刺绣织片','压花玻璃','扫描叠纸','纤维胶带']],
+  ['数码与胶片','pressing',['透明唱片盒','网点银盘']]
 ];
 export const ARTWORK=sets.flatMap(([category,type,names])=>names.map((name,variant)=>({id:type+'-'+variant,name,category,type,variant})));
 const assets=new Map(ARTWORK.map(item=>[item.id,item]));
@@ -40,6 +43,9 @@ function drawChain(ctx,v,tint){
     ctx.lineWidth=2.8;ctx.strokeStyle='#23232f';ctx.stroke();
     ctx.lineWidth=1.75;ctx.strokeStyle=metal(ctx,45,14,tint);ctx.stroke();
     ctx.lineWidth=.36;ctx.strokeStyle='#fff9';ellipse(ctx,x-.2,y-.75,length,depth,angle);ctx.stroke();
+    ctx.lineWidth=.30;ctx.strokeStyle='#15111a99';ellipse(ctx,x+.1,y+.7,length*.88,depth*.88,angle);ctx.stroke();
+    const shineX=x+length*.56,shineY=y-depth*.84;
+    ellipse(ctx,shineX,shineY,v===4?1:.43,.35,-.3);ctx.fillStyle='#ffffffe8';ctx.fill();
   }
 }
 function drawGem(ctx,v,tint){
@@ -69,6 +75,11 @@ function drawWing(ctx,v,tint){
       g.addColorStop(0,tint??'#9392ad');g.addColorStop(.46,'#fbf8ff');g.addColorStop(1,'#b1aabd');
       ctx.fillStyle=g;ctx.fill();ctx.strokeStyle='#5d506770';ctx.lineWidth=.35;ctx.stroke();
       ctx.beginPath();ctx.moveTo(0,-2);ctx.quadraticCurveTo(-width*.37,-length*.56,0,-length+2);ctx.stroke();
+      for(let vein=3;vein<length*.78;vein+=2){
+        ctx.beginPath();ctx.moveTo(-.4,-vein);ctx.lineTo(-width*.72,-vein-3);
+        ctx.moveTo(.1,-vein);ctx.lineTo(width*.64,-vein-2.5);
+        ctx.lineWidth=.19;ctx.strokeStyle='#756c843f';ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -253,8 +264,98 @@ function print(ctx,v,tint){
   }
 }
 
+function metalwork(ctx,v,tint){
+  const color=metal(ctx,22,37,tint??'#a2989d');
+  ctx.strokeStyle='#534d55';
+  if(v===1){
+    ctx.lineWidth=2.9;ellipse(ctx,0,8,35,17,-.36);ctx.stroke();
+    ctx.lineWidth=1.95;ctx.strokeStyle=color;ctx.stroke();
+    for(let i=0;i<13;i++){
+      const x=-34+i*5.4,y=9+Math.sin(i*.41)*13;
+      const pearl=ctx.createRadialGradient(x-1,y-1,.3,x,y,3.6);
+      ['#fff','#eee6e8','#b4a3ad','#665b66'].forEach((c,j)=>pearl.addColorStop(j/3,c));
+      ellipse(ctx,x,y,3.55,3.1,-.3);ctx.fillStyle=pearl;ctx.fill();
+    }
+    return;
+  }
+  ctx.fillStyle=color;
+  const lobes=v===0?6:4;
+  for(let i=0;i<lobes;i++){
+    ctx.save();ctx.rotate((i*TAU)/lobes);
+    const length=v===0?33:i===2?39:29;
+    ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-4,2);
+    ctx.bezierCurveTo(-8,-length*.40,-17,-length*.81,-7,-length*.92);
+    ctx.bezierCurveTo(-6,-length*1.12,7,-length*1.10,7,-length*.92);
+    ctx.bezierCurveTo(18,-length*.86,8,-length*.29,4,2);ctx.closePath();
+    ctx.fill();ctx.stroke();
+    for(let j=-4;j<=4;j+=2){
+      ctx.beginPath();ctx.moveTo(j*.57,-5);ctx.quadraticCurveTo(j*2,-length*.68,j*.76,-length*.91);
+      ctx.lineWidth=.42;ctx.strokeStyle=j%4===0?'#ffffffa9':'#574c6280';ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ellipse(ctx,0,0,6,6);ctx.fillStyle='#c1ad9e';ctx.fill();ctx.stroke();
+  ellipse(ctx,-1,-1,2.3,2.1);ctx.fillStyle='#fff';ctx.fill();
+}
+function atelier(ctx,v,tint){
+  if(v===0){
+    ctx.strokeStyle=tint??'#a8999a';ctx.lineWidth=.38;
+    for(let row=0;row<5;row++){
+      for(let col=0;col<4;col++){
+        const x=-36+col*24+(row%2?2:0),y=-36+row*17;
+        ctx.save();ctx.translate(x,y);
+        for(let j=0;j<6;j++){
+          ctx.rotate(TAU/6);ellipse(ctx,0,-4,1.9,4.7);ctx.stroke();
+          ellipse(ctx,0,-4,1.1,3.8);ctx.stroke();
+        }
+        ctx.beginPath();ctx.moveTo(-11,2);ctx.quadraticCurveTo(0,17,11,2);ctx.stroke();
+        for(let dx=-8;dx<12;dx+=3){ctx.beginPath();ctx.moveTo(dx,5);ctx.lineTo(dx+2,9);ctx.stroke();}
+        ctx.restore();
+      }
+    }
+    return;
+  }
+  if(v===1){
+    const sheen=ctx.createLinearGradient(-30,-39,37,36);
+    ['#e9e7f07a','#f7f0f0b3',tint?tint+'68':'#c3b6ce5f','#faebe93c','#fff9'].forEach((color,index)=>sheen.addColorStop(index/4,color));
+    ctx.beginPath();ctx.roundRect(-39,-33,78,66,9);ctx.fillStyle=sheen;ctx.fill();ctx.strokeStyle='#c6bcc7c9';ctx.stroke();
+    ctx.save();ctx.clip();
+    for(let i=0;i<32;i++){
+      ctx.beginPath();ctx.moveTo(-44+i*3.3,39);ctx.bezierCurveTo(-29+i*1.7,1,-38+i*4,-7,-44+i*3, -39);
+      ctx.lineWidth=i%5===0?.9:.42;ctx.strokeStyle=i%2?'#ffffffb0':'#a99eb582';ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+  if(v===2){
+    ctx.save();ctx.rotate(-.11);drawPaper(ctx,0,tint);ctx.rotate(.25);ctx.scale(.84,.84);drawPaper(ctx,1,tint);ctx.restore();
+    ctx.strokeStyle='#37323353';
+    for(let y=-25;y<28;y+=2){ctx.beginPath();ctx.moveTo(-27,y);ctx.lineTo(33,y+.35*Math.sin(y));ctx.lineWidth=.35;ctx.stroke();}
+  }else{
+    ctx.save();ctx.rotate(-.25);drawPaper(ctx,3,tint);ctx.restore();
+    ctx.strokeStyle='#f8f0e985';
+    for(let i=0;i<45;i++){
+      const y=i*.53-12;ctx.beginPath();ctx.moveTo(-39,y+10);ctx.quadraticCurveTo(3,y-2,40,y-10);
+      ctx.lineWidth=.24;ctx.stroke();
+    }
+  }
+}
+function pressing(ctx,v,tint){
+  if(v===0){
+    ctx.beginPath();ctx.roundRect(-43,-41,86,82,4);ctx.fillStyle='#e4e3e767';ctx.fill();ctx.strokeStyle='#a5a3a7';ctx.stroke();
+    ctx.strokeRect(-40,-38,80,76);
+    for(const x of [-39,36])for(const y of [-31,22])ctx.strokeRect(x,y,4,8);
+  }
+  ctx.save();ctx.scale(.88,.88);drawDisc(ctx,v===0?1:0,tint);ctx.restore();
+  ctx.fillStyle='#f5f2efdb';
+  for(let y=-26;y<=27;y+=5)for(let x=-29;x<=29;x+=5){
+    if(Math.hypot(x,y)<33&&Math.hypot(x,y)>9){
+      ellipse(ctx,x+(Math.abs(y)%2)*1.5,y,v===0?.77:.51,v===0?.77:.51);ctx.fill();
+    }
+  }
+}
 const renderers={chain:drawChain,gem:drawGem,wing:drawWing,flower:drawFlower,pearl:drawPearl,lace:drawLace,
-  paper:drawPaper,disc:drawDisc,device,symbol,print};
+  paper:drawPaper,disc:drawDisc,device,symbol,print,metalwork,atelier,pressing};
 export function drawArtwork(ctx,id,w,h,tint){
   const item=assets.get(id);
   if(!item)return;

@@ -7,8 +7,8 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {startStaticOrigin} from './static-origin.mjs';
 
-const legacy=process.env.VEIL_V03_APP??process.env.VEIL_V02_APP;
-const legacyVersion=process.env.VEIL_V03_APP?'0.3.0':'0.2';
+const legacy=process.env.VEIL_V04_APP??process.env.VEIL_V03_APP??process.env.VEIL_V02_APP;
+const legacyVersion=process.env.VEIL_V04_APP?'0.4.0':process.env.VEIL_V03_APP?'0.3.0':'0.2';
 const current=fileURLToPath(new URL('../app/',import.meta.url));
 const fixture=fileURLToPath(new URL('./fixtures/nasa-astronaut.jpg',import.meta.url));
 const engine=process.env.VEIL_TEST_ENGINE??'chromium';
@@ -66,7 +66,7 @@ test(engine+' updates installed V'+legacyVersion+' at /veil/, protects open edit
     await cp(current,next,{recursive:true});
     for(const path of ['index.html','version.json','sw.js']){
       const file=resolve(next,path);
-      await writeFile(file,(await readFile(file,'utf8')).replaceAll('0.4.0','0.4.1'));
+      await writeFile(file,(await readFile(file,'utf8')).replaceAll('0.4.1','0.4.2'));
     }
     let release=legacy;
     origin=await startStaticOrigin({prefix:'/veil/',root:()=>release});
@@ -91,46 +91,46 @@ test(engine+' updates installed V'+legacyVersion+' at /veil/, protects open edit
 
     release=current;
     await requestUpdate(page);
-    await activeVersion(page,legacyVersion==='0.2'?'0.4.0':'0.3.0');
-    if(legacyVersion==='0.3.0'){
+    await activeVersion(page,legacyVersion==='0.2'?'0.4.1':legacyVersion);
+    if(legacyVersion!=='0.2'){
       await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.ready).waiting));
       assert.deepEqual(await databaseContents(page),before);
       await page.getByRole('button',{name:'返回',exact:true}).click();
-      await activeVersion(page,'0.4.0');
+      await activeVersion(page,'0.4.1');
     };
     await page.close();
     page=await context.newPage();
     await page.goto(origin.url);
-    await waitForVersion(page,'0.4.0');
+    await waitForVersion(page,'0.4.1');
     assert.deepEqual(await databaseContents(page),before);
     await page.getByRole('button',{name:/^nasa-astronaut.jpg/}).click();
     assert.equal(await page.getByRole('button',{name:'水平镜像',exact:true}).getAttribute('aria-pressed'),'true');
 
     const home=await context.newPage();
     await home.goto(origin.url);
-    await waitForVersion(home,'0.4.0');
+    await waitForVersion(home,'0.4.1');
     release=next;
     await requestUpdate(home);
     await home.waitForFunction(async()=>Boolean((await navigator.serviceWorker.ready).waiting));
-    await activeVersion(home,'0.4.0');
-    await waitForVersion(page,'0.4.0');
+    await activeVersion(home,'0.4.1');
+    await waitForVersion(page,'0.4.1');
     assert.equal(await page.getByRole('button',{name:'水平镜像',exact:true}).getAttribute('aria-pressed'),'true');
 
     await page.getByRole('button',{name:'返回',exact:true}).click();
-    await waitForVersion(page,'0.4.1');
-    await waitForVersion(home,'0.4.1');
+    await waitForVersion(page,'0.4.2');
+    await waitForVersion(home,'0.4.2');
     assert.deepEqual(await databaseContents(home),before);
-    if(legacyVersion==='0.3.0'){
+    if(legacyVersion!=='0.2'){
       await home.close();
       release=legacy;
       await requestUpdate(page);
-      await waitForVersion(page,'0.3.0');
-      await activeVersion(page,'0.3.0');
+      await waitForVersion(page,legacyVersion);
+      await activeVersion(page,legacyVersion);
       assert.deepEqual(await databaseContents(page),before);
     }
     await origin.stop();
     await page.reload();
-    await waitForVersion(page,legacyVersion==='0.3.0'?'0.3.0':'0.4.1');
+    await waitForVersion(page,legacyVersion!=='0.2'?legacyVersion:'0.4.2');
     await page.getByRole('button',{name:/^nasa-astronaut.jpg/}).click();
     await page.getByRole('button',{name:'撤销',exact:true}).click();
     await page.getByText('草稿已保存',{exact:true}).waitFor();

@@ -50,3 +50,7 @@ V0.3 的机型识别查对 Apple 规格与 Adobe 公布的镜头标识。该识�
 Apple 的 iPhone 18 Pro 与 iPhone 15 Pro Max 规格用于核对相机组合，Adobe 镜头列表用于核对设备标识。Apple AVFoundation 的数据针对实际相机及采集方式。公开规格与 Adobe 镜头名称表均未提供可直接用于本应用的标定系数。查询 Lensfun 公开支持列表时，未发现这两款设备的对应条目。V0.4 内置已核验的前置、后置主摄、超广角及长焦档案各为零。 [iPhone 18 Pro](https://www.apple.com/iphone-18-pro/specs/) · [iPhone 15 Pro Max](https://support.apple.com/en-us/111828) · [Lensfun](https://lensfun.github.io/lenslist/) · [Adobe 镜头支持表](https://helpx.adobe.com/camera-raw/desktop/dng-and-file-formats/supported-lenses.html) · [Apple AVFoundation](https://developer.apple.com/documentation/avfoundation/avcameracalibrationdata)
 
 V0.4 保留 V0.3 的精确匹配及已校正保护。自动化图像测试使用合成 EXIF 和人工构造的参数，验证应用、对比、撤销和已校正保护，真实手机的校正精度仍待使用原片和标定板测量。
+
+## 第二轮资料复核
+
+Apple 将镜头校正查找表和重新施加几何畸变的反向查找表区分开。使用原生采集获得表时，应保留相机、输出配置、校正状态、参考尺寸、中心点及原始文件，使用标定板验证映射方向和误差。Lensfun 公共支持列表和 Adobe 镜头名称资料仍无法提供本轮所需的两款机型及拍摄管线的完整可核验档案。候选版继续保持无可信档案时保留原片。 [Apple 查找表文档](https://developer.apple.com/documentation/avfoundation/avcameracalibrationdata/lensdistortionlookuptable) · [Apple 反向查找表](https://developer.apple.com/documentation/avfoundation/avcameracalibrationdata/inverselensdistortionlookuptable) · [Lensfun 官方支持列表](https://lensfun.github.io/lenslist/) · [Adobe Camera Raw 镜头资料](https://helpx.adobe.com/camera-raw/desktop/dng-and-file-formats/supported-lenses.html)

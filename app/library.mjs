@@ -63,7 +63,8 @@ export async function storeLibrary(entries,collection=''){
 export async function libraryFile(entry){
   const bytes=await read('bytes',entry.id);
   if(!bytes)throw new Error('本机找不到此素材的图像数据。');
-  return new File([bytes],entry.name,{type:entry.mime});
+  const extension=entry.name.match(/\.[^.]+$/)?.[0]??'';
+  return new File([bytes],entry.displayName?entry.displayName+extension:entry.name,{type:entry.mime});
 }
 
 export function removeCollection(id){
@@ -146,7 +147,8 @@ export async function restoreLibrary(file){
     knownItems.add(entry.id);
     incoming.push([{id:entry.id,name:entry.name.slice(0,160),mime:entry.mime,size:bytes.byteLength,
       collection:knownCollections.has(entry.collection)?entry.collection:'',added:Number(entry.added)||Date.now(),
-      favorite:entry.favorite===true,preview,previewType:'image/png'},bytes]);
+      favorite:entry.favorite===true,displayName:typeof entry.displayName==='string'?entry.displayName.slice(0,65):undefined,
+      preview,previewType:'image/png'},bytes]);
   }
   await write(['collections','items','bytes'],tx=>{
     for(const entry of incomingCollections)tx.objectStore('collections').add(entry);

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const app=fileURLToPath(new URL('../app',import.meta.url));
 const types={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.css':'text/css',
-  '.webmanifest':'application/manifest+json','.json':'application/json','.png':'image/png','.woff2':'font/woff2'};
+  '.webmanifest':'application/manifest+json','.json':'application/json','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
 
 export async function startStaticOrigin({root=()=>app,prefix='/',onRequest=()=>{}}={}){
   const server=createServer(async(req,res)=>{

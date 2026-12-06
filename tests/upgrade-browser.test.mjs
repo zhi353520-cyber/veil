@@ -79,7 +79,7 @@ test(engine+' mobile layout, calibrated metadata, filters, RGB, '+(offline?'offl
     });
     await page.goto(url);
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-    assert.equal(await page.locator('.version').innerText(),'V0.4.0');
+    assert.equal(await page.locator('.version').innerText(),'V0.4.1');
     const shots=process.env.VEIL_SCREENSHOTS;
     if(shots)await mkdir(shots,{recursive:true});
     const fileData=await page.evaluate(async()=>{
@@ -240,6 +240,7 @@ test(engine+' mobile layout, calibrated metadata, filters, RGB, '+(offline?'offl
     await button(page,'银色透明玻璃').click();await saved(page);
     await tab(page,'图层');
     if(engine==='chromium'){
+      await page.locator('#panel summary').getByText('高级参数',{exact:true}).click();
       await waitForCanvas(page);
       const stage=await page.locator('#preview').boundingBox();
       const [x,y]=[stage.x+stage.width*.5,stage.y+stage.height*.5];
@@ -263,11 +264,15 @@ test(engine+' mobile layout, calibrated metadata, filters, RGB, '+(offline?'offl
     const text=page.getByLabel('图层文字');
     await text.fill('VÉIL. Studio\n私人影像');
     await text.blur();
+    if(!await page.getByLabel('字体',{exact:true}).isVisible())await page.locator('#panel summary').getByText('高级参数',{exact:true}).click();
     await page.getByLabel('字体',{exact:true}).selectOption('等宽');
+    await tab(page,'添加');
     await button(page,'添加素材').click();
+    await tab(page,'图层');
     await button(page,'下移').click();
     await button(page,'锁定').click();
     await button(page,'解锁').click();
+    if(!await page.getByRole('slider',{name:'透明度',exact:true}).isVisible())await page.locator('#panel summary').getByText('高级参数',{exact:true}).click();
     await setRange(page.getByRole('slider',{name:'透明度',exact:true}),.55);
     await saved(page);
     const rendered=await page.locator('#preview').evaluate(canvas=>canvas.toDataURL());

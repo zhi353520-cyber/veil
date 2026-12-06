@@ -1,4 +1,4 @@
-const VERSION='0.4.0';
+const VERSION='0.4.1';
 const scope=new URL(self.registration.scope);
 const CACHE_PREFIX='veil.assets.scope:'+scope.pathname+':';
 const CACHE=CACHE_PREFIX+VERSION;
@@ -20,6 +20,12 @@ const APP=[
   "./camera.mjs",
   "./collage.mjs",
   "./creative.mjs",
+  "./creative-scenes.mjs",
+  "./studio-samples.mjs",
+  "./assets/studio/stairs.webp",
+  "./assets/studio/lily.webp",
+  "./assets/studio/metal.webp",
+  "./assets/studio/rain.webp",
   "./artwork.mjs",
   "./library.mjs",
   "./library-ui.mjs",

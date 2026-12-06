@@ -11,6 +11,9 @@ export function drawMotif(ctx,layer,w,h){
   const variant=layer.variant??0,ink=layer.ink,tint=layer.tint;
   ctx.scale(w/100,h/100);
   ctx.lineWidth=.42;ctx.strokeStyle=ink;ctx.fillStyle=tint;
+  if(layer.motif==='slab'||layer.motif==='vellum'||layer.motif==='window'||layer.motif==='rule'){
+    drawStudioPanel(ctx,layer.motif,ink,tint);return;
+  }
   const motif=layer.motif;
   if(['chrome','xerox','tape'].includes(motif)){
     const count=motif==='tape'?4:12;
@@ -106,69 +109,151 @@ function drawCover(ctx,image,x,y,size,ink,bg){
   ctx.restore();
 }
 
+const controlsInk=(ctx,ink)=>{ctx.fillStyle=ink;ctx.strokeStyle=ink;ctx.lineWidth=.46;};
+function playerText(ctx,text,x,y,size,width,font='Veil Sans',align='left'){
+  ctx.textAlign=align;ctx.textBaseline='middle';ctx.font=size+'px '+font+', sans-serif';
+  if(text)ctx.fillText(text,x,y,width);
+}
+function times(ctx,info,ink,x,y,width){
+  controlsInk(ctx,ink);ctx.globalAlpha*=.42;line(ctx,x,y,width,.40);ctx.globalAlpha/=.42;
+  const played=width*(info.progress??0);
+  line(ctx,x,y,played,.69);circle(ctx,x+played,y,1.1,ink);
+  playerText(ctx,info.elapsed??'',x,y+3.9,2.4,width/3,'Veil Mono');
+  playerText(ctx,info.duration??'',x+width,y+3.9,2.4,width/3,'Veil Mono','right');
+}
+function triangle(ctx,x,y,r,direction){
+  ctx.beginPath();ctx.moveTo(x-direction*r*.6,y-r);ctx.lineTo(x+direction*r,y);
+  ctx.lineTo(x-direction*r*.6,y+r);ctx.closePath();ctx.fill();
+}
+function transport(ctx,x,y,ink,bg,r=4){
+  controlsInk(ctx,ink);
+  for(const side of [-1,1]){
+    const spot=x+side*(r+5);
+    triangle(ctx,spot,y,1.35,side);
+    ctx.fillRect(spot+side*1.8-.2,y-1.4,.4,2.8);
+  }
+  circle(ctx,x,y,r,ink);ctx.fillStyle=bg;triangle(ctx,x+.15,y,r*.45,1);
+}
+function card(ctx,x,y,w,h,r,bg,ink){
+  panelPath(ctx,x,y,w,h,r);ctx.fillStyle=bg;ctx.fill();
+  ctx.strokeStyle=ink;ctx.lineWidth=.5;ctx.stroke();
+}
+function discFace(ctx,x,y,r,ink,bg,cover,vinyl){
+  ctx.save();ctx.translate(x,y);
+  const color=vinyl?(ctx.createConicGradient?.(.3,0,0)??ctx.createLinearGradient(-r,-r,r,r)):
+    (ctx.createConicGradient?.(1.1,0,0)??ctx.createLinearGradient(-r,-r,r,r));
+  const stops=vinyl?['#141315','#4f4b50','#101013','#303033','#141315']:
+    ['#6f747c','#d9dbe8','#fff','#b4c6c3','#d7aeca','#f8faf8','#6f747c'];
+  stops.forEach((item,i)=>color.addColorStop(i/(stops.length-1),item));
+  circle(ctx,0,0,r,color);
+  ctx.strokeStyle=vinyl?'#c6c1c04f':'#555c6548';ctx.lineWidth=.19;
+  for(let groove=r*.23;groove<r;groove+=.66)circle(ctx,0,0,groove);
+  const label=r*(vinyl?.36:.48);
+  circle(ctx,0,0,label,bg);
+  if(cover){
+    ctx.save();ctx.beginPath();ctx.arc(0,0,label,0,Math.PI*2);ctx.clip();
+    drawCover(ctx,cover,-label,-label,2*label,ink,bg);ctx.restore();
+  }
+  circle(ctx,0,0,1.35,'#f6f4ef');
+  ctx.restore();
+}
+
 export function drawPlayer(ctx,layer,cover,w,h){
-  const info=layer.player??{},ink=info.ink??'#262930',bg=info.background??'#e2e2e4';
-  const genre=layer.style??'modern';
-  ctx.scale(w/100,h/64);
-  ctx.strokeStyle=ink;ctx.lineWidth=.38;
-  const disc=genre==='cd'||genre==='vinyl',compact=genre==='mp3'||genre==='pocket',minimal=genre==='minimal';
-  let labelX=compact?-26:-43,labelY=compact?-15:minimal?-12:disc?10:0,captionWidth=compact?50:86;
-  if(genre!=='minimal'){
-    panelPath(ctx,compact?-32:-49,-31,compact?64:98,62,genre==='glass'?10:compact?9:4);
-    const metal=ctx.createLinearGradient(-40,-31,35,33);
-    metal.addColorStop(0,genre==='glass'?'#ffffffbc':bg);
-    metal.addColorStop(.42,genre==='glass'?bg+'65':bg);
-    metal.addColorStop(1,genre==='glass'?'#b4becc72':bg);
-    ctx.fillStyle=metal;ctx.fill();ctx.stroke();
+  const info=layer.player??{},ink=info.ink??'#232225',bg=info.background??'#e2e2e4',genre=layer.style??'modern';
+  // Normalized coordinates so the same artwork is used at thumbnail and export resolution.
+  ctx.scale(w/100,h/70);
+  const side=(x,y,large,width)=>playerText(ctx,info.title,x,y,large,width,'Veil Serif');
+  const artist=(x,y,width)=>playerText(ctx,info.artist,x,y,3.6,width);
+  if(genre==='cd'){
+    card(ctx,-48,-34,96,68,2,'#f5f5f3d9',ink);
+    ctx.strokeStyle='#87878e';ctx.lineWidth=.32;
+    ctx.strokeRect(-46,-32,92,64);ctx.strokeRect(-44,-29,87,58);
+    for(const y of [-22,13])ctx.strokeRect(-47,y,2,8);
+    discFace(ctx,17,-4,27,ink,bg,cover,false);
+    ctx.fillStyle=bg;ctx.fillRect(-40,-26,34,45);drawCover(ctx,cover,-37,-24,27,ink,bg);
+    ctx.fillStyle=ink;side(-37,11,5.6,27);artist(-37,16,27);times(ctx,info,ink,-36,24,27);
+    return;
   }
-  if(disc){
-    ctx.save();ctx.translate(genre==='vinyl'?17:4,-11);
-    if(genre==='cd'){
-      const discColor=ctx.createConicGradient?.(.1,0,0)??ctx.createLinearGradient(-18,0,18,0);
-      ['#e2eaef','#a7afc3','#eccee5','#bcdcd9','#f7f5f3','#e2eaef'].forEach((color,i)=>discColor.addColorStop(i/5,color));
-      circle(ctx,0,0,17,discColor);
-    }else circle(ctx,0,0,17,'#202127');
-    ctx.strokeStyle=genre==='cd'?'#72728865':'#65667190';
-    for(let i=5;i<17;i+=1.05)circle(ctx,0,0,i);
-    if(cover)drawCover(ctx,cover,-4,-4,8,ink,bg);
-    else circle(ctx,0,0,3.5,bg);
-    circle(ctx,0,0,1.4,ink);
-    ctx.restore();
-    if(genre==='vinyl')drawCover(ctx,cover,-43,-25,26,ink,bg);
-  }else if(compact){
-    panelPath(ctx,-27,-24,54,28,3);ctx.fillStyle=genre==='mp3'?'#bfd1b2':'#edf1f5';ctx.fill();ctx.stroke();
-    if(genre==='pocket'){
-      circle(ctx,0,17,9.5);circle(ctx,0,17,5.2);line(ctx,-2,17,4,.45);
-    }else {
-      for(const x of [-15,0,15])circle(ctx,x,17,x===0?7:4);
-    }
-    if(cover)drawCover(ctx,cover,14,-20,10,ink,bg);
-    captionWidth=cover?36:50;
-  }else if(!minimal){
-    drawCover(ctx,cover,-43,-23,26,ink,bg);
-    labelX=-11;labelY=-14;captionWidth=53;
-    ctx.globalAlpha=.42;
-    for(let i=0;i<28;i++){
-      const amplitude=1+Math.sin(i*.76)**2*(3+i%4);
-      ctx.beginPath();ctx.moveTo(labelX+i*1.76,11-amplitude/2);ctx.lineTo(labelX+i*1.76,11+amplitude/2);ctx.stroke();
-    }
-    ctx.globalAlpha=1;
-  }else if(cover){
-    drawCover(ctx,cover,-43,-22,24,ink,bg);labelX=-13;captionWidth=56;
+  if(genre==='vinyl'){
+    discFace(ctx,19,-5,27,ink,bg,cover,true);
+    card(ctx,-47,-32,53,52,1,bg,'#424044');
+    drawCover(ctx,cover,-44,-29,47,ink,bg);
+    ctx.fillStyle=ink;side(-46,24,6.2,48);artist(-46,30,48);
+    times(ctx,info,ink,11,26,32);return;
   }
-  ctx.fillStyle=ink;ctx.textAlign='left';ctx.textBaseline='middle';
-  ctx.font=(compact?'5.4':'7.5')+'px Veil Serif, Songti SC, serif';
-  ctx.fillText(info.title??'',labelX,labelY,captionWidth);
-  ctx.font=(compact?'3.6':'4.2')+'px Veil Sans, PingFang SC, sans-serif';
-  ctx.fillText(info.artist??'',labelX,labelY+7,captionWidth);
-  const y=compact?0:21,left=compact?-25:-42,length=compact?50:84;
-  ctx.globalAlpha=.32;line(ctx,left,y,length,.55);ctx.globalAlpha=1;
-  const position=left+length*(info.progress??0);
-  line(ctx,left,y,position-left,.85);circle(ctx,position,y,1.1,ink);
-  if(!compact){
-    ctx.font='3.6px Veil Mono, monospace';ctx.fillText(info.duration??'',35,27,9);
-    circle(ctx,0,27,2.9);ctx.beginPath();ctx.moveTo(-.6,25.8);ctx.lineTo(1.1,27);ctx.lineTo(-.6,28.2);ctx.fill();
-  } else {
-    ctx.font='2.7px Veil Mono, monospace';ctx.fillText(info.duration??'',16,25,9);
+  if(genre==='pocket'){
+    const aluminum=ctx.createLinearGradient(-40,0,39,0);
+    ['#86868a',bg,'#fcfaf7',bg,'#919195'].forEach((color,i)=>aluminum.addColorStop(i/4,color));
+    card(ctx,-32,-34,64,68,6,aluminum,'#626265');
+    card(ctx,-26,-28,52,32,2,'#242427','#565759');
+    drawCover(ctx,cover,-23,-25,24,ink,bg);
+    ctx.fillStyle='#f0ede7';side(4,-22,5,18);artist(4,-14,18);
+    times(ctx,info,'#eeeae2',4,-6,18);
+    circle(ctx,0,19,12,'#f6f5f0');circle(ctx,0,19,5.4,bg);
+    ctx.fillStyle=ink;triangle(ctx,.1,19,1.6,1);
+    playerText(ctx,'MENU',0,10,2.7,10,'Veil Mono','center');
+    ctx.fillStyle='#888';triangle(ctx,-8.2,19,1,-1);triangle(ctx,8.2,19,1,1);
+    return;
+  }
+  if(genre==='mp3'){
+    card(ctx,-49,-24,98,48,15,bg,'#737273');
+    const screen=ctx.createLinearGradient(-34,-19,11,19);
+    screen.addColorStop(0,'#c7d3b7');screen.addColorStop(1,'#a8b49d');
+    card(ctx,-40,-16,57,32,4,screen,'#454a41');
+    if(cover)drawCover(ctx,cover,-37,-12,18,ink,bg);
+    ctx.fillStyle='#272d25';
+    const x=cover?-16:-36,width=cover?29:48;
+    playerText(ctx,info.title,x,-8,3.5,width,'Veil Mono');playerText(ctx,info.artist,x,-2,2.8,width,'Veil Mono');
+    times(ctx,info,'#363e31',x,6,width);
+    circle(ctx,31,0,9,'#333335');circle(ctx,31,0,5.4,bg);ctx.fillStyle=ink;triangle(ctx,31,0,1.8,1);
+    ctx.strokeStyle='#89858a';for(let i=-2;i<=2;i++)line(ctx,22+i*1.35,19,1,.50);
+    return;
+  }
+  if(genre==='glass'){
+    const glaze=ctx.createLinearGradient(-48,-22,48,25);
+    glaze.addColorStop(0,'#ffffffdf');glaze.addColorStop(.40,bg+'db');glaze.addColorStop(.81,bg+'8c');glaze.addColorStop(1,'#d4d7dfcb');
+    card(ctx,-48,-23,96,46,9,glaze,'#ffffffcb');
+    ctx.strokeStyle='#ffffff8c';line(ctx,-35,-21,68,.45);
+    drawCover(ctx,cover,-44,-18,36,ink,bg);
+    ctx.fillStyle=ink;side(-4,-11,6.2,45);artist(-4,-3,43);
+    times(ctx,info,ink,-4,8,37);transport(ctx,38,6,ink,bg,3.2);
+    return;
+  }
+  if(genre==='minimal'){
+    ctx.fillStyle=bg;ctx.fillRect(-49,-26,98,52);
+    if(cover)drawCover(ctx,cover,-45,-22,37,ink,bg);
+    ctx.fillStyle=ink;const x=cover?-3:-43;
+    side(x,-13,8,43-x);artist(x,-4,43-x);times(ctx,info,ink,x,9,Math.min(60,43-x));
+    ctx.fillStyle=ink;triangle(ctx,36,18,1.15,1);
+    return;
+  }
+  card(ctx,-49,-33,98,66,3,bg,ink);
+  drawCover(ctx,cover,-44,-27,43,ink,bg);
+  ctx.fillStyle=ink;side(4,-15,7.4,40);artist(4,-5,41);
+  times(ctx,info,ink,4,6,39);transport(ctx,24,22,ink,bg,4.6);
+  ctx.strokeStyle=ink;line(ctx,-44,23,41,.35);
+}
+
+function drawStudioPanel(ctx,kind,ink,tint){
+  if(kind==='rule'){line(ctx,-50,0,100,.8);return;}
+  if(kind==='slab'){ctx.fillRect(-49,-49,98,98);ctx.strokeRect(-48,-48,96,96);return;}
+  if(kind==='window'){
+    ctx.fillRect(-48,-48,96,96);
+    ctx.lineWidth=1.4;ctx.strokeRect(-48,-48,96,96);
+    line(ctx,-47,-31,94,.9);
+    for(let index=0;index<3;index++)circle(ctx,-41+index*6,-39,1.5,ink);
+    ctx.font='4.5px Veil Mono,monospace';ctx.fillStyle=ink;ctx.fillText('VÉIL / IMAGE VIEWER',-17,-37);
+    line(ctx,-41,43,37,.55);
+    return;
+  }
+  const sheen=ctx.createLinearGradient(-48,-48,49,52);
+  sheen.addColorStop(0,ink);sheen.addColorStop(.21,tint+'bf');sheen.addColorStop(.52,tint+'4d');sheen.addColorStop(1,ink+'cf');
+  panelPath(ctx,-49,-47,98,94,4);
+  ctx.fillStyle=sheen;ctx.fill();ctx.stroke();
+  ctx.globalAlpha*=.53;
+  ctx.strokeStyle=ink;panelPath(ctx,-47,-45,94,90,3);ctx.stroke();
+  for(let i=0;i<170;i++){
+    const x=i*83.31%88-44,y=i*62.17%85-42.5;
+    ctx.fillRect(x,y,.21+i%5*.13,.27);
   }
 }

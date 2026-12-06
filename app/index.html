@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="veil-release" content="0.4.0">
+<meta name="veil-release" content="0.4.1">
 <meta name="theme-color" content="#eef0f4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
@@ -23,7 +23,7 @@
 </header>
 <main id="home" class="home">
   <section class="hero" aria-labelledby="hero-title">
-    <div class="glass-art" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero-photograph" aria-hidden="true"></div>
     <div class="hero-content">
       <p class="hero-kicker"><span></span> 私人影像工作室</p>
       <h1 id="hero-title">Beauty in<br><em>subtlety.</em></h1>
@@ -33,15 +33,19 @@
         <button id="collage" class="button secondary" aria-label="自由拼贴"><span data-icon="collage"></span>自由创作</button>
       </div>
     </div>
-    <span class="version">V0.4.0</span>
+    <span class="version">V0.4.1</span>
   </section>
   <nav class="studio-links" aria-label="创作项目">
     <button id="creative-templates" class="button secondary">创意模板</button>
     <button id="creative-grid" class="button secondary">朋友圈设计</button>
-    <button id="creative-library" class="button secondary">素材库</button>
+    <button id="creative-library" class="button secondary" aria-label="素材库">私人素材库</button>
     <button id="creative-player" class="button secondary">音乐播放器</button>
-    <button id="creative-inspiration" class="button secondary">灵感精选</button>
+
   </nav>
+  <section class="inspiration" aria-labelledby="inspiration-title">
+    <div class="section-head"><h2 id="inspiration-title">灵感精选</h2><button class="text-link" id="creative-inspiration" type="button">浏览图库 <span aria-hidden="true">↗</span></button></div>
+    <div class="inspiration-rail" id="inspiration-rail"></div>
+  </section>
   <section class="recents" aria-labelledby="recent-title">
     <div class="section-head"><h2 id="recent-title">最近草稿</h2><span id="recent-count"></span></div>
     <div id="recent-list"></div>
@@ -63,6 +67,7 @@
       <div id="stage" class="stage">
         <canvas id="preview" aria-label="当前图像预览"></canvas>
         <canvas id="original" aria-label="原图对比" hidden></canvas>
+        <div id="selection-frame" aria-hidden="true" hidden></div>
         <div id="compare-line" hidden></div>
         <span id="snap-x" class="snap-line" aria-hidden="true" hidden></span><span id="snap-y" class="snap-line" aria-hidden="true" hidden></span>
         <svg id="mask-guide" aria-hidden="true" hidden><polyline></polyline></svg>
