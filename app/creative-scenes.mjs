@@ -10,20 +10,20 @@ const white='#f0ede6',black='#262423',silver='#bec1c6';
 
 export const SCENES={
   'swag-1':['4:5','#171719',[
-    a('lace-3',.14,.67,.76,-18,'#7d7b80',{opacity:.57}),
+    a('studio-zebra',.14,.67,.76,-18,'#7d7b80',{opacity:.57}),
     p('stairs',.44,.45,.94,3,4,-8,torn),p('metal',.81,.70,.40,1,1,9,{frame:.035}),
-    a('chain-5',.64,.84,.72,-14),a('metalwork-0',.83,.22,.18,12),
+    a('studio-chain',.64,.84,.72,-14),a('studio-cross',.83,.22,.18,12),
     t('Silver after\ndark',.52,.22,.91,'哥特',white,{fontSize:.23,angle:-5,echo:.075}),
     t('CHROME STUDIES',.31,.91,.48,'复古数码',white,{fontSize:.105,tracking:.16})]],
   'swag-2':['4:5','#27282b',[
-    a('lace-3',.49,.42,1.20,14,'#d1ced0',{opacity:.84}),
+    a('studio-zebra',.49,.42,1.20,14,'#d1ced0',{opacity:.84}),
     panel('slab',.43,.52,.91,3,4,white,'#1a1a1c',{angle:8}),
     p('metal',.43,.51,.84,3,4,8,{shape:'ellipse',stroke:.025,strokeColor:silver}),
-    a('chain-2',.49,.88,.82,2),a('gem-3',.72,.26,.29,-25),
+    a('studio-chain',.49,.88,.82,2),a('studio-diamond',.72,.26,.29,-25),
     t('CHROME',.50,.16,.88,'简洁无衬线',white,{fontSize:.26,stretchY:1.40,finish:'metal'}),
     t('OBJECT / 02',.79,.94,.30,'复古数码',white,{fontSize:.125})]],
   'grunge-1':['4:5','#d5d0c2',[
-    a('paper-0',.48,.53,1.20,4,'#e3dcd0'),a('print-4',.77,.45,.74,22,'#2e292a'),
+    a('paper-0',.48,.53,1.20,4,'#e3dcd0'),a('studio-xerox',.77,.45,.74,22,'#2e292a'),
     p('rain',.42,.47,.96,3,4,-11,torn),p('stairs',.81,.30,.36,1,1,12,film),
     a('paper-3',.48,.83,.51,-13),a('symbol-1',.14,.70,.48,-14,white),
     t('OUT OF\nREGISTER',.63,.74,.79,'简洁无衬线',white,{fontSize:.20,finish:'scan',angle:-10,echo:.11}),
@@ -35,28 +35,28 @@ export const SCENES={
     a('symbol-5',.20,.79,.28,15,white)]],
   'y2k-1':['4:5','#c3cbd4',[
     a('disc-4',.76,.72,.69,-22),panel('window',.43,.40,.86,4,3,'#515764','#e7eaf2',{angle:-5}),
-    p('stairs',.43,.42,.69,4,3,-5,{shape:'rect'}),a('device-4',.66,.74,.57,13),
+    p('stairs',.43,.42,.69,4,3,-5,{shape:'rect'}),a('studio-camera',.66,.74,.57,13),
     t('SELECT / FILE',.37,.17,.64,'复古数码','#192c3a',{fontSize:.16,tracking:.11}),
     t('saved to disc',.24,.86,.33,'手写','#27303d',{fontSize:.22,angle:-13})]],
   'y2k-2':['1:1','#b5b1c3',[
-    a('pressing-0',.54,.46,.91,25),p('metal',.53,.46,.52,1,1,0,{shape:'ellipse',stroke:.012,strokeColor:white}),
-    a('device-0',.28,.65,.48,-25),a('gem-4',.81,.71,.22,11),
+    a('studio-disc',.54,.46,.91,25),p('metal',.53,.46,.52,1,1,0,{shape:'ellipse',stroke:.012,strokeColor:white}),
+    a('studio-headphones',.28,.65,.48,-25),a('gem-4',.81,.71,.22,11),
     t('Optical memory',.50,.15,.78,'手写','#343043',{fontSize:.23,angle:-7}),
     t('SIDE B  /  00:48',.65,.89,.61,'复古数码','#2e2b38',{fontSize:.11,tracking:.11})]],
   'angelcore-1':['4:5','#e9e6e3',[
-    a('wing-5',.50,.43,1.03,0,'#a6a0a7'),p('stairs',.52,.48,.65,3,4,0,{shape:'ellipse',stroke:.012,strokeColor:white}),
-    a('flower-0',.76,.74,.42,19),a('gem-4',.31,.68,.14,-18),
+    a('studio-wings',.50,.43,1.03,0,'#a6a0a7'),p('stairs',.52,.48,.65,3,4,0,{shape:'ellipse',stroke:.012,strokeColor:white}),
+    a('studio-lily',.76,.74,.42,19),a('gem-4',.31,.68,.14,-18),
     t('A quiet ascent',.50,.16,.75,'哥特','#534750',{fontSize:.19}),
     t('letters from the air',.50,.90,.65,'手写','#534750',{fontSize:.19})]],
   'angelcore-2':['4:5','#262629',[
-    a('wing-1',.67,.43,1.14,14,'#c3c3ce'),p('lily',.34,.60,.62,4,5,-6,{frame:.042}),
+    a('studio-feather',.67,.43,1.14,14,'#c3c3ce'),p('lily',.34,.60,.62,4,5,-6,{frame:.042}),
     a('symbol-3',.70,.75,.29,5,'#d4c5bf'),a('pearl-2',.77,.78,.36,31),
     t('Vespers',.44,.15,.75,'哥特',white,{fontSize:.29,angle:-3}),
     t('a botanical letter',.66,.89,.58,'杂志衬线',white,{fontSize:.14})]],
   'ethereal-1':['4:5','#ede9ec',[
     panel('vellum',.35,.52,.82,3,4,'#fffaf9','#d0cbd5',{angle:-12}),
-    p('lily',.41,.43,.67,3,4,-8,{frame:.032,shadow:.027}),a('flower-3',.70,.56,.60,27,'#dfcddc'),
-    a('metalwork-1',.62,.73,.60,-22),a('gem-4',.80,.77,.18,18),
+    p('lily',.41,.43,.67,3,4,-8,{frame:.032,shadow:.027}),a('studio-lily',.70,.56,.60,27,'#dfcddc'),
+    a('studio-pearls',.62,.73,.60,-22),a('gem-4',.80,.77,.18,18),
     t('Between breaths',.47,.12,.87,'杂志衬线','#50434f',{fontSize:.17}),
     t('pearl study',.31,.90,.52,'手写','#695c6f',{fontSize:.20,angle:-8})]],
   'ethereal-2':['4:5','#d0cad4',[
@@ -67,11 +67,11 @@ export const SCENES={
   'archive-1':['4:5','#e8e1d7',[
     a('lace-2',.19,.66,.89,10,'#736564'),a('paper-1',.67,.53,.78,-8,'#d4c5ba'),
     p('rain',.36,.35,.65,4,3,-7,{frame:.040}),p('lily',.68,.65,.54,1,1,5,{frame:.037}),
-    a('lace-0',.16,.31,.49,-12,'#f6f0df'),a('paper-3',.65,.42,.30,-17),
+    a('studio-lace',.16,.31,.49,-12,'#f6f0df'),a('paper-3',.65,.42,.30,-17),
     t('kept in a drawer',.50,.12,.88,'手写','#4b3d3b',{fontSize:.24,angle:-3}),
     t('ARCHIVE   /   12',.31,.88,.52,'复古数码','#63524b',{fontSize:.12,tracking:.12})]],
   'archive-2':['4:5','#d9cbca',[
-    a('atelier-0',.62,.41,.91,24,'#eee7e4'),p('lily',.61,.36,.68,3,4,9,torn),
+    a('studio-lace',.62,.41,.91,24,'#eee7e4'),p('lily',.61,.36,.68,3,4,9,torn),
     p('rain',.27,.64,.47,3,4,-15,{frame:.055}),a('paper-2',.69,.73,.55,8),
     t('Small Hours\nnotes in the margin',.70,.73,.54,'手写','#514144',{fontSize:.19,angle:8}),
     a('pearl-2',.38,.82,.47,14)]],

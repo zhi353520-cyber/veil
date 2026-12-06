@@ -54,6 +54,7 @@ const APP=[
   "./assets/objects/zebra.webp",
   "./chroma.mjs",
   "./studio-music.mjs",
+  "./studio-photo.mjs",
   "./studio-social.mjs",
   "./aesthetics.mjs",
   "./assets/studio/sense-portrait.webp",

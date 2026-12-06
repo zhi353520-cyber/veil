@@ -1,3 +1,4 @@
+import {BORDERS,BORDER_STOCK,EFFECTS} from './studio-photo.mjs';
 import {makeCollectible,bundleAesthetics,readAesthetics} from './aesthetics.mjs';
 import {backupLibrary,restoreLibrary} from './library.mjs';
 import {COMPONENTS} from './studio-scenes.mjs';
@@ -1287,9 +1288,65 @@ function backgroundControls(parent,edit){
   controls(more,button('收藏背景',()=>collect('background',{bg:edit.bg,background:copy(edit.background)},'背景预设')));
 }
 
+function choosePhotoEffects(layer){
+  const body=el('div'),actions=dialogActions();
+  const effect=layer.effect??{type:'',strength:.42};
+  const selector=field(body,'创意效果',select([['','无'],...Object.entries(EFFECTS)],effect.type));
+  selector.onchange=()=>action('创意照片效果',()=>layer.effect={...effect,type:selector.value});
+  const secondary=field(body,'叠加照片',select([['','使用当前照片'],...[...assets].map(([id,item])=>[id,item.name])],effect.secondary??''));
+  secondary.onchange=()=>action('叠加照片',()=>{layer.effect??={type:'double',strength:.42};layer.effect.secondary=secondary.value;});
+  slider(body,'效果强度',effect.strength,0,1,.01,value=>{layer.effect??={type:selector.value};layer.effect.strength=value;});
+  actions.append(button('关闭',closeDialog),button('收藏效果',()=>collect('effect',layer.effect??effect,EFFECTS[layer.effect?.type]??'创意效果')));
+  showDialog('创意照片效果',body,actions);
+}
+function borderControls(parent,layer){
+  const details=el('details');details.open=openLayerSections.has('创意边框');
+  details.append(el('summary','创意边框'));parent.append(details);
+  details.ontoggle=()=>{if(details.isConnected){if(details.open)openLayerSections.add('创意边框');else openLayerSections.delete('创意边框');}};
+  const style=field(details,'边框样式',select([['','无'],...Object.entries(BORDERS)],layer.border?.type??''));
+  style.onchange=()=>action('创意边框',()=>{layer.border={...layer.border,type:style.value,artwork:BORDER_STOCK[style.value]};});
+  if(!layer.border?.type)return;
+  colorField(details,'边框颜色',layer.border.color,value=>action('边框颜色',()=>layer.border.color=value));
+  if(BORDER_STOCK[layer.border.type])colorField(details,'边框纹理色调',layer.border.tint,value=>action('边框纹理色调',()=>layer.border.tint=value));
+  for(const [key,label,value,max] of [['width','边框宽度',.048,.14],['gap','边框留缝',.016,.12],
+    ['rounding','边框圆角',.018,.25],['opacity','边框透明度',1,1],['shadow','边框阴影',0,.07]])
+    slider(details,label,layer.border[key]??value,0,max,.005,next=>layer.border[key]=next);
+  controls(details,button('收藏边框',()=>collect('border',copy(layer.border),BORDERS[layer.border.type])));
+}
+async function importMask(file,layer){
+  if(!file||file.type!=='image/png'||file.size>16*1024*1024){notice('请选择 16 MB 以内的透明 PNG。');return;}
+  const target=project;
+  try{
+    const photo={...await decodePhoto(file),name:file.name},id=crypto.randomUUID();
+    if(project!==target||!target.edit.layers.includes(layer))return;
+    assets.set(id,photo);originalFiles.set(id,{id,file,name:file.name});target.assets.push(id);
+    action('导入 PNG 蒙版',()=>{layer.maskAsset=id;layer.shape='raster';});
+  }catch(error){report(error);}
+}
+function resizeStudio(edit,ratio){
+  if(edit.ratio===ratio)return;
+  const old=outputSize({type:'collage',edit},assets);
+  edit.ratio=ratio;
+  const next=outputSize({type:'collage',edit},assets);
+  if(!edit.template?.match(/^(sense|ins)-/)||edit.grid?.style)return;
+  const view=Math.min(next[0]/next[1],next[1]/next[0]);
+  const prior=Math.min(old[0]/old[1],old[1]/old[0]);
+  const fit=Math.min(1,Math.sqrt(view/prior));
+  for(const layer of edit.layers){
+    if(!layer.templatePart||layer.locked)continue;
+    if(layer.blur&&layer.scale>=1&&layer.window){
+      layer.window=[next[0]/Math.min(...next),next[1]/Math.min(...next)];
+      layer.scale=Math.max(...layer.window);
+    }else{
+      layer.x=.5+(layer.x-.5)*Math.min(1,next[0]/next[1]/(old[0]/old[1]));
+      layer.y=.5+(layer.y-.5)*Math.min(1,next[1]/next[0]/(old[1]/old[0]));
+      layer.scale*=fit;
+    }
+  }
+}
 function layoutPanel(panel,edit){
   heading(panel,edit.grid?.style?'SOCIAL STUDIO':'COLLAGE STUDIO',edit.grid?.style?'朋友圈画布':'拼贴画布');
-  controls(panel,...[...RATIOS,'自定义'].map(r=>choice(r,edit.ratio===r,()=>action('画布比例 · '+r,e=>e.ratio=r))));
+  controls(panel,...[...RATIOS,'自定义'].map(r=>choice(r,edit.ratio===r,()=>action('画布比例 · '+r,e=>resizeStudio(e,r)))));
   if(edit.ratio==='自定义')for(const [key,label] of [['customWidth','比例宽'],['customHeight','比例高']]){
     const input=field(panel,label,number(edit[key],1,100));
     input.onchange=()=>action(label,e=>e[key]=clamp(Math.round(Number(input.value)),1,100));
@@ -1463,6 +1520,8 @@ function layersPanel(panel,edit){
       updateLayer('文字对齐',()=>layer.align=e.target.value);
     const ink=el('input');ink.type='color';ink.value=layer.ink;
     field(actions,'文字颜色',ink).onchange=()=>updateLayer('文字颜色',()=>layer.ink=ink.value);
+    controls(actions,button('收藏字体搭配',()=>collect('typography',{kind:'text',font:layer.font,fontSize:layer.fontSize,
+      tracking:layer.tracking,lineHeight:layer.lineHeight,ink:layer.ink,align:layer.align},'文字 · '+layer.font)));
     slider(actions,'文字大小',layer.fontSize,.06,.40,.01,value=>layer.fontSize=value);
     for(const [key,label,min,max,value] of [['stretchX','文字横向拉伸',.4,2,1],['stretchY','文字纵向拉伸',.4,2,1],
       ['tracking','字间距',-.06,.40,0],['lineHeight','行间距',.65,2,1.13],['skew','倾斜',-.7,.7,0],
@@ -1494,13 +1553,22 @@ function layersPanel(panel,edit){
     })));
     slider(actions,'照片模糊',layer.blur??0,0,1,.01,value=>layer.blur=value);
     slider(actions,'照片内部旋转',layer.innerAngle??0,-45,45,1,value=>layer.innerAngle=value);
-    field(actions,'遮罩',select([['rect','矩形'],['ellipse','椭圆'],['torn','撕纸边缘'],...(layer.mask?[['polygon','手绘']]:[])],layer.shape)).onchange=e=>
+    controls(form,button('创意效果',()=>choosePhotoEffects(layer)));
+    borderControls(form,layer);
+    field(actions,'遮罩',select([['rect','矩形'],['circle','圆形'],['ellipse','椭圆'],['heart','心形'],['star','星形'],
+      ['geometric','不规则几何'],['wave','波浪'],['torn','撕纸边缘'],...(layer.mask?[['polygon','手绘']]:[]),
+      ...(layer.maskAsset?[['raster','透明 PNG 蒙版']]:[])],layer.shape)).onchange=e=>
       updateLayer('图层遮罩',()=>layer.shape=e.target.value);
     controls(actions,button(maskLayer===layer.id?'取消绘制':'绘制自由遮罩',()=>{
       if(maskLayer){stopMask();sync();return;}
       maskLayer=layer.id;stage.classList.add('drawing-mask');
       sync();
     }));
+    const maskFile=el('input');maskFile.type='file';maskFile.accept='image/png';maskFile.hidden=true;actions.append(maskFile);
+    maskFile.onchange=()=>importMask(maskFile.files[0],layer);
+    controls(actions,button('导入透明 PNG 蒙版',()=>maskFile.click()));
+    slider(actions,'蒙版边缘羽化',layer.feather??0,0,.75,.01,value=>layer.feather=value);
+    slider(actions,'照片圆角',layer.rounding??0,0,.26,.01,value=>layer.rounding=value);
     if(maskLayer===layer.id)actions.append(el('p','在照片上拖动，沿要保留的区域画一圈后松手。'));
     controls(actions,choice('垂直镜像图层',!!layer.flipY,()=>updateLayer('垂直镜像图层',()=>layer.flipY=!layer.flipY)));
     slider(actions,'居中裁剪',layer.crop,0,.95,.01,value=>layer.crop=value);
@@ -1582,6 +1650,10 @@ stage.onpointerdown=event=>{
     const hit=[...edit.layers].reverse().find(layer=>{
       if(layer.hidden||isolatedSocialCell(edit)&&layer.cell!==String(socialCell))return false;
       const [px,py]=layerCoordinates(layer,assets.get(layer.asset),canvas.width,canvas.height,x,y);
+      if(layer.kind==='component'&&['frames','frame','lights','viewfinder','flourish','dotHeart','dotCurve','dotCircle'].includes(layer.component)){
+        if(!pointers.size||selected===layer.id)return Math.abs(px)<=.5&&Math.abs(py)<=.5;
+        return Math.max(Math.abs(px),Math.abs(py))>.40&&Math.abs(px)<=.5&&Math.abs(py)<=.5;
+      }
       if(layer.shape==='ellipse')return px*px+py*py<=.25;
       if(layer.shape==='polygon'&&layer.mask)return polygonContains(layer.mask,px,py);
       return Math.abs(px)<=.5&&Math.abs(py)<=.5;

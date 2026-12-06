@@ -30,7 +30,7 @@ export function estimateBackground(data,width,height){
 }
 
 export function recoverAlpha(input,width,height,options={}){
-  const {background='auto',tolerance=28,softness=16,edge=1,invert=false,decontaminate=true}=options;
+  const {background='auto',tolerance=28,softness=16,edge=1,invert=false,decontaminate=true,details=false}=options;
   const data=new Uint8ClampedArray(input),length=width*height;
   const mode=background==='auto'?estimateBackground(data,width,height):background;
   if(mode==='existing'){
@@ -49,6 +49,22 @@ export function recoverAlpha(input,width,height,options={}){
   };
   visitBorder(width,height,enqueue);
   while(head<tail)neighbors(queue[head++],width,length,enqueue);
+  if(details){
+    // A close matte color in small enclosed holes can be removed without erasing large, light subject details.
+    const visited=new Uint8Array(length),hole=new Uint32Array(length);
+    const ceiling=Math.max(10,Math.min(2400,Math.floor(length*.0045)));
+    for(let start=0;start<length;start++){
+      if(mask[start]||visited[start]||distance(start)>Math.min(15,tolerance))continue;
+      let scan=0,end=0;
+      const take=index=>{
+        if(mask[index]||visited[index]||distance(index)>Math.min(15,tolerance))return;
+        visited[index]=1;hole[end++]=index;
+      };
+      take(start);while(scan<end)neighbors(hole[scan++],width,length,take);
+      if(end<=ceiling)for(let j=0;j<end;j++){mask[hole[j]]=1;queue[tail++]=hole[j];}
+    }
+    head=tail;
+  }
   const removed=tail;
   const fringe=bound(Math.round(edge),0,6);
   for(let ring=1;ring<=fringe;ring++){
@@ -187,6 +203,18 @@ export function gridBoxes(data,width,height,rows,columns,auto=false){
     if(w&&h)result.push({x:xs[x],y:ys[y],width:w,height:h});
   }
   return result;
+}
+
+export function trimAlpha(data,width,box,padding=2){
+  const right=box.x+box.width,bottom=box.y+box.height;
+  let x0=right,y0=bottom,x1=box.x-1,y1=box.y-1;
+  for(let y=box.y;y<bottom;y++)for(let x=box.x;x<right;x++){
+    if(data[(y*width+x)*4+3]<=4)continue;
+    x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+  }
+  if(x0>x1)return null;
+  const x=Math.max(box.x,x0-padding),y=Math.max(box.y,y0-padding);
+  return {x,y,width:Math.min(right,x1+1+padding)-x,height:Math.min(bottom,y1+1+padding)-y};
 }
 
 export function extractRegions(input,width,height,{mode,rows,columns,autoGrid,join,...alpha}){

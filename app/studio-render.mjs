@@ -92,7 +92,11 @@ function ornament(ctx){
 }
 function trail(ctx,kind,points){
   if(kind==='dotFree'&&points?.length){
-    for(const [x,y] of points)ellipse(ctx,x*100,y*100,1.7);return;
+    for(let i=0;i<points.length-1;i++){
+      const a=points[i],b=points[i+1],count=Math.max(1,Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])*22));
+      for(let step=0;step<count;step++)ellipse(ctx,(a[0]+(b[0]-a[0])*step/count)*100,(a[1]+(b[1]-a[1])*step/count)*100,1.7);
+    }
+    return;
   }
   for(let i=0;i<24;i++){
     const t=i/24*TAU;

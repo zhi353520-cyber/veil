@@ -1,3 +1,4 @@
+import {creativeOutline,drawBorder,photoEffect} from './studio-photo.mjs';
 import {drawComponent,drawPalette} from './studio-render.mjs';
 import {colorsFor,softImage,coverImage,blendColor,contrast} from './chroma.mjs';
 import {primaryPhoto} from './creative.mjs';
@@ -400,6 +401,7 @@ function drawText(ctx,layer,w,h){
 function photoOutline(ctx,layer,w,h){
   if(layer.shape==='torn'){paperPath(ctx,w,h);return;}
   ctx.beginPath();
+  if(creativeOutline(ctx,layer.shape,w,h))return;
   if(layer.shape==='ellipse')ctx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);
   else if(layer.shape==='polygon'&&layer.mask?.length>=3){
     layer.mask.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));
@@ -409,17 +411,26 @@ function photoOutline(ctx,layer,w,h){
 }
 
 let shadowCanvas;
-function drawPhotoPixels(ctx,photo,layer,w,h,exporting){
+function drawPhotoPixels(ctx,photo,layer,w,h,exporting,secondary){
   ctx.save();
   photoOutline(ctx,layer,w,h);ctx.clip('evenodd');
   ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
   if(photo){
     const decoded=exporting?photo.image:collageSource(photo);
-    const input=layer.blur?softImage(decoded,decoded.width,decoded.height,layer.blur):decoded;
+    const effect=layer.effect?.type,strength=layer.effect?.strength??0;
+    const blur=Math.max(layer.blur??0,(['soft','glass','halo'].includes(effect)?strength*(effect==='glass'?.46:.14):0));
+    const input=blur?softImage(decoded,decoded.width,decoded.height,blur):decoded;
     const inputWidth=input.width,inputHeight=input.height;
     const [sx,sy,sw,sh]=photoWindow(layer,inputWidth,inputHeight,w,h);
     ctx.save();ctx.rotate((layer.innerAngle??0)*Math.PI/180);
-    ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
+    if(effect==='xerox'&&strength>0){
+      const gray=monoImage(input);
+      ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
+      const alpha=ctx.globalAlpha;ctx.globalAlpha*=strength;
+      ctx.drawImage(gray,sx*gray.width/inputWidth,sy*gray.height/inputHeight,sw*gray.width/inputWidth,sh*gray.height/inputHeight,-w/2,-h/2,w,h);
+      ctx.globalAlpha=alpha;
+    }else ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
+    photoEffect(ctx,layer,{image:input,secondary},[sx,sy,sw,sh],w,h);
     ctx.restore();
     if(layer.coverWash){ctx.fillStyle=layer.coverWash;ctx.fillRect(-w/2,-h/2,w,h);}
   }else{
@@ -430,7 +441,20 @@ function drawPhotoPixels(ctx,photo,layer,w,h,exporting){
   ctx.restore();
 }
 
-function drawShadowedPhoto(ctx,photo,layer,w,h,exporting){
+const monochrome=new WeakMap();
+function monoImage(source){
+  if(monochrome.has(source))return monochrome.get(source);
+  const gray=document.createElement('canvas'),scale=Math.min(1,1900/Math.max(source.width,source.height));
+  gray.width=Math.max(1,Math.round(source.width*scale));gray.height=Math.max(1,Math.round(source.height*scale));
+  const ctx=gray.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0,gray.width,gray.height);
+  const pixels=ctx.getImageData(0,0,gray.width,gray.height);
+  for(let i=0;i<pixels.data.length;i+=4){
+    const y=(.23*pixels.data[i]+.67*pixels.data[i+1]+.1*pixels.data[i+2]-128)*1.31+128;
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=y;
+  }
+  ctx.putImageData(pixels,0,0);monochrome.set(source,gray);return gray;
+}
+function drawShadowedPhoto(ctx,photo,layer,w,h,exporting,mask,secondary){
   // Composite the existing alpha and irregular crop before the shadow is cast.
   // Shadow rendering uses an intermediate raster only when the effect is active.
   shadowCanvas??=document.createElement('canvas');
@@ -439,7 +463,18 @@ function drawShadowedPhoto(ctx,photo,layer,w,h,exporting){
   shadowCanvas.width=width;shadowCanvas.height=height;
   const buffer=shadowCanvas.getContext('2d');
   buffer.translate(width/2,height/2);
-  drawPhotoPixels(buffer,photo,layer,width,height,exporting);
+  drawPhotoPixels(buffer,photo,layer,width,height,exporting,secondary);
+  if(mask){
+    buffer.globalCompositeOperation='destination-in';buffer.drawImage(mask.image,-width/2,-height/2,width,height);
+  }
+  if(layer.feather>0){
+    buffer.globalCompositeOperation='destination-in';
+    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext('2d');ctx.translate(width/2,height/2);
+    photoOutline(ctx,layer,width*.971,height*.971);ctx.fill();
+    const edge=softImage(canvas,width,height,layer.feather*.34);
+    buffer.drawImage(edge,-width/2,-height/2,width,height);
+  }
   ctx.drawImage(shadowCanvas,-w/2,-h/2,w,h);
 }
 
@@ -524,8 +559,12 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
         ctx.fillRect(-w/2-border,-h/2-border,w+2*border,h+3*border);
       }
       if(layer.material==='撕纸')drawMaterial(ctx,'撕纸',w*1.13,h*1.12);
-      if(layer.shadow>0)drawShadowedPhoto(ctx,photo,layer,w,h,exporting);
-      else drawPhotoPixels(ctx,photo,layer,w,h,exporting);
+      drawBorder(ctx,layer,w,h,false);
+      const alternate=assets.get(layer.effect?.secondary)?.image;
+      const mask=layer.shape==='raster'?assets.get(layer.maskAsset):null;
+      if(layer.shadow>0||mask||layer.feather>0)drawShadowedPhoto(ctx,photo,layer,w,h,exporting,mask,alternate);
+      else drawPhotoPixels(ctx,photo,layer,w,h,exporting,alternate);
+      drawBorder(ctx,layer,w,h,true);
       ctx.shadowColor='transparent';
       if(['胶带','边框','胶片边框'].includes(layer.material))drawMaterial(ctx,layer.material,w,h,true);
       if(layer.stroke>0){

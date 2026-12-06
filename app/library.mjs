@@ -120,34 +120,54 @@ export async function backupLibrary(){
   }
   return new Blob([JSON.stringify({format:'veil-library',version:1,collections,items})],{type:'application/json'});
 }
+const signature=buffer=>new Uint8Array(buffer,0,Math.min(12,buffer.byteLength));
+function validRaster(buffer,mime){
+  const bytes=signature(buffer);
+  if(mime==='image/png')return bytes.length>=8&&[137,80,78,71,13,10,26,10].every((value,i)=>bytes[i]===value);
+  if(mime==='image/jpeg')return bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+  return String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8))==='WEBP';
+}
+async function fingerprint(data){
+  const hash=await crypto.subtle.digest('SHA-256',data);
+  return Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,'0')).join('');
+}
 const validId=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
 
 export async function restoreLibrary(file){
   if(file.size>BACKUP_LIMIT)throw new Error('素材库备份不得超过 96 MB。');
   const source=JSON.parse(await file.text());
-  if(source?.format!=='veil-library'||source.version!==1||!Array.isArray(source.items)||!Array.isArray(source.collections)){
+  if(source?.format!=='veil-library'||source.version!==1||!Array.isArray(source.items)||!Array.isArray(source.collections)||source.items.length>1200||source.collections.length>220){
     throw new Error('无法识别此素材库备份。');
   }
   const [items,collections]=await Promise.all([listLibrary(),listCollections()]);
   const knownItems=new Set(items.map(item=>item.id)),knownCollections=new Set(collections.map(item=>item.id));
   const incomingCollections=[];
   for(const item of source.collections){
-    if(!validId(item.id)||typeof item.name!=='string')throw new Error('备份包含无效素材合集。');
+    if(!validId(item?.id)||typeof item.name!=='string')throw new Error('备份包含无效素材合集。');
     if(knownCollections.has(item.id))continue;
     knownCollections.add(item.id);
     incomingCollections.push({id:item.id,name:item.name.slice(0,60),cover:validId(item.cover)?item.cover:''});
   }
-  const incoming=[];
+  const incoming=[],fingerprints=new Set();
+  const sizes=new Set(source.items.map(item=>item?.size));
+  for(const entry of items.filter(item=>sizes.has(item.size))){
+    const data=await read('bytes',entry.id);
+    if(data)fingerprints.add(await fingerprint(data));
+  }
   for(const entry of source.items){
-    if(!validId(entry.id)||typeof entry.name!=='string'||!IMAGE_TYPES.includes(entry.mime))throw new Error('备份包含无效素材。');
+    if(!validId(entry?.id)||typeof entry.name!=='string'||!IMAGE_TYPES.includes(entry.mime))throw new Error('备份包含无效素材。');
     if(knownItems.has(entry.id))continue;
     const bytes=unbase64(entry.bytes,LIMIT);
-    if(!bytes.byteLength||bytes.byteLength>LIMIT)throw new Error('备份包含无效图像。');
+    if(!bytes.byteLength||bytes.byteLength>LIMIT||!validRaster(bytes,entry.mime))throw new Error('备份包含无效图像。');
+    const hash=await fingerprint(bytes);
+    if(fingerprints.has(hash))continue;
+    fingerprints.add(hash);
     const preview=entry.preview&&entry.previewType==='image/png'?unbase64(entry.preview,256*1024):null;
+    if(preview&&!validRaster(preview,'image/png'))throw new Error('备份包含无效缩略图。');
     knownItems.add(entry.id);
     incoming.push([{id:entry.id,name:entry.name.slice(0,160),mime:entry.mime,size:bytes.byteLength,
       collection:knownCollections.has(entry.collection)?entry.collection:'',added:Number(entry.added)||Date.now(),
-      favorite:entry.favorite===true,displayName:typeof entry.displayName==='string'?entry.displayName.slice(0,65):undefined,
+      favorite:entry.favorite===true,tags:Array.isArray(entry.tags)?entry.tags.filter(value=>typeof value==='string').slice(0,12).map(tag=>tag.slice(0,32)):[],displayName:typeof entry.displayName==='string'?entry.displayName.slice(0,65):undefined,
       preview,previewType:'image/png'},bytes]);
   }
   await write(['collections','items','bytes'],tx=>{

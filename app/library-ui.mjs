@@ -2,7 +2,7 @@ import {PACKS,studioArt,STUDIO_ART} from './studio-stock.mjs';
 import {ARTWORK,drawArtwork} from './artwork.mjs';
 import {IMAGE_TYPES,listLibrary,listCollections,putCollection,updateLibraryItem,storeLibrary,libraryFile,removeCollection,
   removeLibraryItems,backupLibrary,restoreLibrary} from './library.mjs';
-import {extractRegions,combineBoxes,clampBox,brushPixels} from './smart-cut.mjs';
+import {extractRegions,combineBoxes,clampBox,brushPixels,trimAlpha} from './smart-cut.mjs';
 import {decodePhoto,encodeCanvas} from './image.mjs';
 import {zipImages} from './zip.mjs';
 
@@ -128,7 +128,7 @@ export function createLibraryUI(ui){
           if(filter==='recent'&&!recent.includes(namespace+item.id))return false;
           if(category&&(stock?!item.packs?.includes(category)&&item.category!==category:item.collection!==category))return false;
           const title=stock?item.name:privateLabel(item,index);
-          return (title+' '+item.name+' '+(item.category??'')+' '+(item.keywords??'')).toLowerCase().includes(search);
+          return (title+' '+item.name+' '+(item.category??'')+' '+(item.keywords??'')+' '+(item.tags??[]).join(' ')).toLowerCase().includes(search);
         });
         if(filter==='recent')groups.sort((a,b)=>recent.indexOf(namespace+a.id)-recent.indexOf(namespace+b.id));
         for(const item of groups.slice(0,limit)){
@@ -226,9 +226,10 @@ export function createLibraryUI(ui){
           if(chosen.size!==1){notice('选择一项素材即可重命名。');return;}
           const item=items.find(entry=>chosen.has(entry.id)),area=el('div'),actions=dialogActions();
           const title=field(area,'素材名称',el('input'));title.maxLength=65;title.value=item.displayName??privateLabel(item,items.indexOf(item));
+          const tags=field(area,'标签',el('input'));tags.placeholder='用逗号分隔';tags.value=item.tags?.join(', ')??'';tags.maxLength=190;
           actions.append(button('取消',()=>showLibrary('private',collection)),button('保存名称',run(async()=>{
             if(!title.value.trim())throw new Error('请输入素材名称。');
-            await updateLibraryItem(item.id,{displayName:title.value.trim()});await showLibrary('private',collection);
+            await updateLibraryItem(item.id,{displayName:title.value.trim(),tags:tags.value.split(/[,，]/).map(value=>value.trim()).filter(Boolean).slice(0,12)});await showLibrary('private',collection);
           }),'button primary'));
           showDialog('重命名素材',area,actions,'library');
         }),button('备份素材库',run(async()=>downloadFile(await backupLibrary(),downloadName))),
@@ -311,6 +312,7 @@ export function createLibraryUI(ui){
     const rows=field(settings,'网格行数',number(2,1,8)),cols=field(settings,'网格列数',number(2,1,8));
     const check=(label,checked)=>{const node=el('input');node.type='checkbox';node.checked=checked;return field(settings,label,node);};
     const autoGrid=check('自动寻找网格分隔线',true),invert=check('反相透明遮罩',false),purify=check('边缘去杂色',true);
+    const details=check('清理链条与蕾丝的细小镂空',false),trim=check('导出时裁去透明留边',true);
     const status=el('p','导入素材图后，选区会直接显示在原图上。');
     status.setAttribute('role','status');
     const stage=el('div',undefined,'cut-stage'),canvas=el('canvas');
@@ -357,7 +359,7 @@ export function createLibraryUI(ui){
       review.replaceChildren();inspector.replaceChildren();overlay.replaceChildren();
       const get=(el,min,max)=>Math.min(max,Math.max(min,Math.round(Number(el.value)||0)));
       const options={mode:mode.value,background:background.value,tolerance:get(tolerance,0,120),
-        softness:get(softness,0,120),edge:get(edge,0,6),invert:invert.checked,decontaminate:purify.checked,
+        softness:get(softness,0,120),edge:get(edge,0,6),details:details.checked,invert:invert.checked,decontaminate:purify.checked,
         rows:get(rows,1,8),columns:get(cols,1,8),autoGrid:autoGrid.checked,join:get(join,0,80)};
       const finish=result=>{
         if(current!==session||id!==renderGeneration)return;
@@ -540,15 +542,18 @@ export function createLibraryUI(ui){
           try{
             const result=[],crop=el('canvas');
             const target=indices.length?indices.map(i=>[i,boxes[i]]):boxes.map((box,i)=>[i,box]);
-            for(const [i,box] of target){
+            for(const [i,selection] of target){
               if(current!==session)return;
+              const box=trim.checked?trimAlpha(work.data,work.width,selection):selection;
+              if(!box)continue;
               crop.width=box.width;crop.height=box.height;
               crop.getContext('2d').putImageData(work,-box.x,-box.y);
               const blob=await encodeCanvas(crop,'image/png');
               result.push(new File([blob],filename+'-'+String(i+1).padStart(2,'0')+'.png',{type:'image/png'}));
             }
             crop.width=crop.height=1;
-            if(current!==session||!result.length)return;
+            if(current!==session)return;
+            if(!result.length){notice('选区只有透明像素。');return;}
             if(kind==='zip'){
               if(result.length===1)downloadFile(result[0],result[0].name);
               else downloadFile(await zipImages(result.map(file=>[file.name,file])),'VEIL-Smart-Cut.zip');
