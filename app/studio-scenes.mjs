@@ -46,8 +46,8 @@ export const STUDIO_SCENES={
     component('annotation',.62,.61,.45,[2,1],{caption:'iced coffee'}),
     component('annotation',.31,.62,.35,[3,2],{caption:'leisure study',angle:180}),
     component('lights',.45,.54,.79,[5,4],{opacity:.72}),
-    text('Object Study',.25,.20,.41,{fontSize:.18,align:'left'}),
-    text('NO. 04 / CAFÉ LIGHT',.30,.82,.50,{...mono,fontSize:.092,align:'left'})]],
+    text('Object Study',.32,.20,.53,{fontSize:.18,align:'left'}),
+    text('NO. 04 / CAFÉ LIGHT',.50,.85,.71,{...mono,fontSize:.067,align:'left'})]],
   'sense-social':['1:1','#cfcdca',[
     ...[
       ['sense-portrait',.17,.17],['sense-bag',.50,.17],['sense-coffee',.83,.17],
@@ -59,8 +59,10 @@ export const STUDIO_SCENES={
     component('message',.83,.53,.27,[4,3],dark),component('lock',.53,.77,.19,[3,4]),
     player('mini',.24,.80,.23,[4,2]),text('today, softly',.78,.90,.30,{...white,...hand,fontSize:.17})]],
   'ins-palette':['4:5','#cdb49e',[
-    photo('sense-portrait',.5,.51,.90,[4,5],{rounding:.045}),text('Glass Palette',.43,.125,.75,{ink:'#fcf6eb',font:'简洁无衬线',fontSize:.18,align:'left'}),
-    palette()]],
+    photo('sense-portrait',.5,.544,.90,[4,5],{rounding:.041}),
+    text('Glass Palette',.50,.105,.88,{ink:'#fcf6eb',font:'简洁无衬线',fontSize:.128,align:'left'}),
+    text('CHROMATIC STUDY',.50,.160,.86,{ink:'#fcf6eb',font:'复古数码',tracking:.16,fontSize:.055,align:'left'}),
+    palette('glass',.5,.805,.83,[2.25,1])]],
   'ins-colors':['4:5','#e5dcd4',[
     photo('sense-coffee',.32,.47,.58,[3,4]),palette('editorial',.78,.53,.38,[2,5]),
     text('Color Archive',.49,.17,.85,{fontSize:.23,align:'left'}),text('Archive  /  Chromatic notes',.5,.88,.72,mono)]],

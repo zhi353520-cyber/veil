@@ -100,3 +100,49 @@ test('Smart Cut keeps neighboring full motifs separate while joining letter stro
   assert.ok(results[0].x+results[0].width<=results[1].x);
   assert.ok(results[2].width>=16);
 });
+
+import {paletteFromPixels,contrast} from '../app/chroma.mjs';
+import {bundleAesthetics,readAesthetics,makeCollectible} from '../app/aesthetics.mjs';
+import {createSocial,SOCIAL} from '../app/studio-social.mjs';
+import {trimAlpha} from '../app/smart-cut.mjs';
+
+test('automatically groups repeated colors and computes contrasting text',()=>{
+  const data=new Uint8ClampedArray([230,215,200,255,232,216,199,255,19,16,24,255,20,17,23,255,
+    64,126,151,255,66,125,151,255,171,82,104,255,172,81,105,255]);
+  assert.deepEqual(paletteFromPixels(data,6),['#e7d8c8','#417e97','#ac5269','#141118']);
+  assert.equal(contrast('#111111'),'#f9f7f1');assert.equal(contrast('#eeeeee'),'#181617');
+});
+
+test('portable studio pack rejects tampering and removes private file references',async()=>{
+  const layer=makeCollectible('player','My record',{kind:'player',cover:'private-id',player:{title:'Record',progress:.55}},'Music');
+  assert.equal(layer.data.cover,undefined);
+  const json=await bundleAesthetics([layer],'{"format":"veil-library"}');
+  assert.deepEqual((await readAesthetics(json)).collection,[layer]);
+  await assert.rejects(()=>readAesthetics(json.replace('My record','Tampered record')),/完整性/);
+});
+
+test('independent social layouts have per-tile editable content and continuous overlays stay unassigned',()=>{
+  for(const [id,[title,count,mode]] of Object.entries(SOCIAL)){
+    const edit=structuredClone(DEFAULT_COLLAGE);createSocial(edit,id);
+    assert.equal(edit.grid.count,count,title);
+    if(mode==='independent'&&count>1){
+      assert.equal(new Set(edit.layers.map(layer=>layer.cell)).size,count);
+      assert.ok(edit.layers.length<=32);
+    }
+    if(mode==='continuous')assert.ok(edit.layers.every(layer=>!layer.cell));
+  }
+});
+
+test('Smart Cut optionally removes small enclosed holes and crops only empty pixels',()=>{
+  const width=45,height=45;
+  const data=new Uint8ClampedArray(4*width*height).fill(255);
+  for(let y=5;y<31;y++)for(let x=5;x<31;x++){
+    if(x>14&&x<18&&y>14&&y<18)continue;
+    data.fill(90,4*(y*width+x),4*(y*width+x)+3);
+  }
+  const mark=4*(16*width+16)+3;
+  assert.equal(recoverAlpha(data,width,height).data[mark],255);
+  const fixed=recoverAlpha(data,width,height,{details:true});
+  assert.equal(fixed.data[mark],0);
+  assert.deepEqual(trimAlpha(fixed.data,width,{x:0,y:0,width,height}),{x:3,y:3,width:30,height:30});
+});

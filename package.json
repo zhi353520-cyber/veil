@@ -1,6 +1,6 @@
 {
   "name": "veil",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "test:migration": "node --test tests/migration.test.mjs",
     "build:pages": "node scripts/package-pages.mjs",
     "test:privacy": "node --test tests/privacy-browser.test.mjs",
+    "test:studio": "node --test tests/studio-browser.test.mjs",
     "test:creative": "node --test tests/creative-browser.test.mjs",
     "test:release": "node --test tests/release-browser.test.mjs",
     "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory app"

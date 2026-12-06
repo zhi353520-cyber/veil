@@ -243,3 +243,31 @@ export function brushPixels(work,original,x,y,radius,mode,patch,box={x:0,y:0,wid
     }
   }
 }
+
+export function clearMatteAt(work,box,x,y,tolerance=12){
+  const {width,data}=work;
+  const limit=box.width*box.height;
+  const local=(row,col)=>row*box.width+col;
+  const actual=index=>(box.y+Math.floor(index/box.width))*width+box.x+index%box.width;
+  const initial=local(bound(Math.floor(y)-box.y,0,box.height-1),bound(Math.floor(x)-box.x,0,box.width-1));
+  const target=data.slice(actual(initial)*4,actual(initial)*4+4);
+  const low=Math.min(...target.slice(0,3)),high=Math.max(...target.slice(0,3));
+  if(target[3]<10||high-low>42||high>85&&low<175)return null;
+  const queue=new Uint32Array(limit),seen=new Uint8Array(limit);let end=0,head=0;
+  const tryAdd=index=>{
+    if(seen[index])return;
+    seen[index]=1;
+    const at=actual(index)*4;
+    if(data[at+3]<10||[0,1,2].some(i=>Math.abs(data[at+i]-target[i])>tolerance))return;
+    queue[end++]=index;
+  };
+  tryAdd(initial);
+  while(head<end&&end<Math.min(limit*.78,145000))neighbors(queue[head++],box.width,limit,tryAdd);
+  if(head<end||!end)return null;
+  const patch=new Map();
+  for(let i=0;i<end;i++){
+    const at=actual(queue[i])*4;
+    patch.set(at,data.slice(at,at+4));data[at+3]=0;
+  }
+  return patch;
+}

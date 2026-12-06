@@ -107,8 +107,10 @@ function unbase64(value,max){
   return Uint8Array.from(atob(value),char=>char.charCodeAt(0)).buffer;
 }
 
-export async function backupLibrary(){
-  const [entries,collections]=await Promise.all([listLibrary(),listCollections()]);
+export async function backupLibrary(collection){
+  const [allItems,allCollections]=await Promise.all([listLibrary(),listCollections()]);
+  const entries=collection===undefined?allItems:allItems.filter(entry=>entry.collection===collection);
+  const collections=collection===undefined?allCollections:allCollections.filter(entry=>entry.id===collection);
   if(entries.reduce((sum,item)=>sum+item.size+(item.preview?.byteLength??0),0)*4/3>BACKUP_LIMIT*.98){
     throw new Error('素材库超过当前单文件备份的 96 MB 上限。');
   }

@@ -61,7 +61,7 @@ export function drawPalette(ctx,layer,w,h,colors=DEFAULT_COLORS){
   const xStep=w*(tall?.82:.90)/cols,yStep=h*(tall?.88:.81)/rows;
   for(const [index,color] of colors.entries()){
     const x=(index%cols-(cols-1)/2)*xStep,y=(Math.floor(index/cols)-(rows-1)/2)*yStep;
-    const box=Math.min(xStep*(flat?1:.56),yStep*(flat?.72:.70));
+    const box=Math.min(xStep*(flat?1:.59),yStep*(flat?.72:glass?.76:.70));
     ctx.fillStyle=color;
     const square=layer.swatchShape==='square'||['squares','ribbon','editorial','archive'].includes(type)&&layer.swatchShape!=='circle';
     if(square){

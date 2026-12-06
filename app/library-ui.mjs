@@ -2,7 +2,7 @@ import {PACKS,studioArt,STUDIO_ART} from './studio-stock.mjs';
 import {ARTWORK,drawArtwork} from './artwork.mjs';
 import {IMAGE_TYPES,listLibrary,listCollections,putCollection,updateLibraryItem,storeLibrary,libraryFile,removeCollection,
   removeLibraryItems,backupLibrary,restoreLibrary} from './library.mjs';
-import {extractRegions,combineBoxes,clampBox,brushPixels,trimAlpha} from './smart-cut.mjs';
+import {extractRegions,combineBoxes,clampBox,brushPixels,trimAlpha,clearMatteAt} from './smart-cut.mjs';
 import {decodePhoto,encodeCanvas} from './image.mjs';
 import {zipImages} from './zip.mjs';
 
@@ -462,12 +462,12 @@ export function createLibraryUI(ui){
       draw();
       const tools=el('details',undefined,'cut-settings');
       tools.append(el('summary','修复边缘'));
-      const menu=controls(tools,button('擦除',()=>setBrush('erase'),'choice'),button('恢复',()=>setBrush('restore'),'choice'),
+      const menu=controls(tools,button('擦除',()=>setBrush('erase'),'choice'),button('恢复',()=>setBrush('restore'),'choice'),button('点除孔洞',()=>setBrush('hole'),'choice'),
         button('缩小画笔预览',()=>{zoom=Math.max(1,zoom-1);draw();},'choice'),
         button('放大画笔预览',()=>{zoom=Math.min(4,zoom+1);draw();},'choice'));
       const undo=button('撤销画笔',()=>{const patch=undoBrush.pop();if(patch){syncBrush(patch,'undo');redoBrush.push(patch);draw();history();}},'choice');
       const redo=button('重做画笔',()=>{const patch=redoBrush.pop();if(patch){syncBrush(patch,'redo');undoBrush.push(patch);draw();history();}},'choice');
-      function setBrush(mode){brushMode=mode;[...menu.children].slice(0,2).forEach((node,i)=>node.setAttribute('aria-pressed',String(mode===['erase','restore'][i])));}
+      function setBrush(mode){brushMode=mode;[...menu.children].slice(0,3).forEach((node,i)=>node.setAttribute('aria-pressed',String(mode===['erase','restore','hole'][i])));}
       function history(){undo.disabled=!undoBrush.length;redo.disabled=!redoBrush.length;}
       setBrush(brushMode);history();controls(tools,undo,redo);
       const radius=el('input');radius.type='range';radius.min='3';radius.max='35';radius.value='12';field(tools,'画笔大小',radius);
@@ -478,7 +478,15 @@ export function createLibraryUI(ui){
       target.onpointerdown=event=>{
         if(!tools.open||busy)return;
         event.preventDefault();target.setPointerCapture(event.pointerId);
-        stroke={id:event.pointerId,map:new Map(),last:paintPosition(event)};
+        const spot=paintPosition(event);
+        if(brushMode==='hole'){
+          const pixels=clearMatteAt(work,box,...spot);
+          if(!pixels){notice('点选选区内一块白色或黑色孔洞。');return;}
+          undoBrush.push(Array.from(pixels,([at,previous])=>[at,previous,work.data.slice(at,at+4)]));
+          if(undoBrush.length>12)undoBrush.shift();redoBrush=[];history();
+          ctx.putImageData(work,-box.x,-box.y);return;
+        }
+        stroke={id:event.pointerId,map:new Map(),last:spot};
         brushPixels(work,input,...stroke.last,Number(radius.value),brushMode,stroke.map,box);ctx.putImageData(work,-box.x,-box.y);
       };
       target.onpointermove=event=>{

@@ -1,6 +1,6 @@
 import {BORDERS,BORDER_STOCK,EFFECTS} from './studio-photo.mjs';
 import {makeCollectible,bundleAesthetics,readAesthetics} from './aesthetics.mjs';
-import {backupLibrary,restoreLibrary} from './library.mjs';
+import {backupLibrary,restoreLibrary,listCollections} from './library.mjs';
 import {COMPONENTS} from './studio-scenes.mjs';
 import {PALETTES,colorsFor,sampleColor} from './chroma.mjs';
 import {PACKS,prepareStudioArt,onStudioArtLoaded,studioArt} from './studio-stock.mjs';
@@ -799,10 +799,12 @@ function sampleCanvas(entry,size=320){
     const [w,h]=outputSize({type:'collage',edit},sample),scale=size/Math.max(w,h);
     if(canvas.isConnected)renderTo(canvas,{type:'collage',edit},sample,Math.round(w*scale),Math.round(h*scale),{placeholder:true});
   };
-  Promise.all([studioSamples(),creativeFonts]).then(async ([sample])=>{
-    const edit=copy(DEFAULT_COLLAGE);designCollage(edit,entry.family,entry.design,{preview:true});
-    await prepareStudioArt(edit);draw(sample);
-  }).catch(report);
+  let edit=previewScenes.get(entry.design.id);
+  if(!edit){
+    edit=copy(DEFAULT_COLLAGE);designCollage(edit,entry.family,entry.design,{preview:true});previewScenes.set(entry.design.id,edit);
+  }
+  Promise.all([studioSamples(edit.layers.flatMap(layer=>[layer.asset,layer.cover])),creativeFonts,prepareStudioArt(edit)])
+    .then(([sample])=>draw(sample)).catch(report);
   return canvas;
 }
 
@@ -1034,15 +1036,19 @@ async function showAesthetics(){
     body.append(importFile);controls(body,button('喜欢的模板',()=>showCreative('favorites')),
       button('我的素材合集',()=>library.showLibrary('private')));
     if(project?.type==='collage')controls(body,button('收藏完整构图',()=>collect('layout',customTemplate(project.edit),project.name)));
+    const collection=field(body,'随包分享的素材',select([['none','只包含审美预设'],['all','全部私人素材'],
+      ...(await listCollections()).map(item=>[item.id,item.name])],'none'));
     controls(body,button('导入工作室包',()=>importFile.click()),button('导出工作室包',async()=>{
       try{
-        const raw=await bundleAesthetics(entries.map(item=>makeCollectible(item.kind,item.name,item.data,item.group)),await (await backupLibrary()).text());
+        const libraryContents=collection.value==='none'?JSON.stringify({format:'veil-library',version:1,items:[],collections:[]}):
+          await (await backupLibrary(collection.value==='all'?undefined:collection.value)).text();
+        const raw=await bundleAesthetics(entries.map(item=>makeCollectible(item.kind,item.name,item.data,item.group)),libraryContents);
         const blob=new File([raw],'VEIL-Studio.veil',{type:'application/json'});
         if(blob.size>72*1024*1024)throw new Error('工作室包超过 72 MB。');
         const ready=dialogActions();
         ready.append(button('返回',()=>showAesthetics()),button('下载素材包',()=>downloadFile(blob,blob.name),'button primary'));
         if(navigator.canShare?.({files:[blob]}))ready.append(button('分享文件',()=>navigator.share({files:[blob]}).catch(error=>{if(error.name!=='AbortError')report(error);})));
-        showDialog('工作室包已生成',el('p','素材包包含本设备的私人素材原件和审美预设。分享前可先检查内容。'),ready);
+        showDialog('工作室包已生成',el('p','素材包已保存所选范围。可下载后通过系统文件分享发送。'),ready);
       }catch(error){report(error);}
     }));
     actions.append(button('关闭',closeDialog));showDialog('MY AESTHETICS · 私人审美',body,actions,'gallery');
@@ -1292,7 +1298,7 @@ function choosePhotoEffects(layer){
   const body=el('div'),actions=dialogActions();
   const effect=layer.effect??{type:'',strength:.42};
   const selector=field(body,'创意效果',select([['','无'],...Object.entries(EFFECTS)],effect.type));
-  selector.onchange=()=>action('创意照片效果',()=>layer.effect={...effect,type:selector.value});
+  selector.onchange=()=>action('创意照片效果',()=>layer.effect={...(layer.effect??effect),type:selector.value});
   const secondary=field(body,'叠加照片',select([['','使用当前照片'],...[...assets].map(([id,item])=>[id,item.name])],effect.secondary??''));
   secondary.onchange=()=>action('叠加照片',()=>{layer.effect??={type:'double',strength:.42};layer.effect.secondary=secondary.value;});
   slider(body,'效果强度',effect.strength,0,1,.01,value=>{layer.effect??={type:selector.value};layer.effect.strength=value;});
@@ -1459,6 +1465,9 @@ function layersPanel(panel,edit){
     colorField(actions,'组件颜色',layer.ink,value=>action('组件颜色',()=>layer.ink=value));
     colorField(actions,'玻璃色调',layer.tint,value=>action('玻璃色调',()=>layer.tint=value));
     if(layer.component==='dotFree'){
+      controls(form,button('在画布画圆点路径',()=>{
+        maskLayer=layer.id;stage.classList.add('drawing-mask');sync();
+      }));
       const trace=el('input');trace.placeholder='-0.4,0 0,-0.3 0.4,0';trace.value=layer.points?.map(point=>point.join(',')).join(' ')??'';
       field(actions,'路径坐标',trace).onchange=()=>{
         const points=trace.value.trim().split(/\s+/).slice(0,80).map(pair=>pair.split(',').map(Number))
@@ -1732,7 +1741,10 @@ function releasePointer(event){
   }else if(!isPhoto()&&project&&event.type==='pointerup'&&!pointers.size){sync();}
   if(g?.type==='mask'&&maskLayer){
     stopMask();
-    if(event.type==='pointerup'&&validMask(g.points)){
+    if(event.type==='pointerup'&&g.layer.kind==='component'&&g.layer.component==='dotFree'&&g.points.length>=2){
+      const stride=Math.max(1,Math.ceil(g.points.length/80));
+      action('绘制圆点轨迹',()=>g.layer.points=g.points.filter((_,index)=>index%stride===0));
+    }else if(event.type==='pointerup'&&validMask(g.points)){
       action('绘制手绘遮罩',()=>{g.layer.shape='polygon';g.layer.mask=g.points;});
     }else{
       sync();
