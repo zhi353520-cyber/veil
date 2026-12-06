@@ -1,3 +1,4 @@
+import {drawStudioMusic,MUSIC_MODES} from './studio-music.mjs';
 function line(ctx,x,y,w,width=1){
   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineWidth=width;ctx.stroke();
 }
@@ -159,6 +160,7 @@ function discFace(ctx,x,y,r,ink,bg,cover,vinyl){
 }
 
 export function drawPlayer(ctx,layer,cover,w,h){
+  if(MUSIC_MODES.includes(layer.style)){drawStudioMusic(ctx,layer,cover,w,h);return;}
   const info=layer.player??{},ink=info.ink??'#232225',bg=info.background??'#e2e2e4',genre=layer.style??'modern';
   // Normalized coordinates so the same artwork is used at thumbnail and export resolution.
   ctx.scale(w/100,h/70);

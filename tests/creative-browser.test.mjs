@@ -60,7 +60,7 @@ test(engine+' creative template, real local photo layers, edited player, 4000 px
     await button(page,'撤销').click();await saved(page);
     assert.equal((await getDraft(page,'偏轴封面')).edit.layers.find(layer=>layer.asset).hidden,undefined);
     await button(page,'音乐播放器').click();
-    assert.equal(await page.locator('.creative-preview canvas').count(),7);
+    assert.equal(await page.locator('.creative-preview canvas').count(),15);
     await button(page,'CD 唱片').click();await saved(page);
     await page.getByLabel('歌曲名称').fill('Track locality');
     await page.getByLabel('歌曲名称').press('Tab');await saved(page);

@@ -1,3 +1,4 @@
+import {STUDIO_ART,drawStudioArt} from './studio-stock.mjs';
 const TAU=Math.PI*2;
 const sets=[
   ['银饰','chain',['双列短链','细长编链','垂弧手链','交错银链','大号扣环','双弧项链']],
@@ -15,7 +16,7 @@ const sets=[
   ['布纹与纸','atelier',['刺绣织片','压花玻璃','扫描叠纸','纤维胶带']],
   ['数码与胶片','pressing',['透明唱片盒','网点银盘']]
 ];
-export const ARTWORK=sets.flatMap(([category,type,names])=>names.map((name,variant)=>({id:type+'-'+variant,name,category,type,variant})));
+export const ARTWORK=sets.flatMap(([category,type,names])=>names.map((name,variant)=>({id:type+'-'+variant,name,category,type,variant}))).concat(STUDIO_ART);
 const assets=new Map(ARTWORK.map(item=>[item.id,item]));
 const silver=['#22232c','#9293a0','#f9f8ff','#a2a4b6','#f4f6fc','#555762'];
 
@@ -356,9 +357,10 @@ function pressing(ctx,v,tint){
 }
 const renderers={chain:drawChain,gem:drawGem,wing:drawWing,flower:drawFlower,pearl:drawPearl,lace:drawLace,
   paper:drawPaper,disc:drawDisc,device,symbol,print,metalwork,atelier,pressing};
-export function drawArtwork(ctx,id,w,h,tint){
+export function drawArtwork(ctx,id,w,h,tint,pixel){
   const item=assets.get(id);
   if(!item)return;
+  if(item.type==='raster'){drawStudioArt(ctx,item,w,h,tint,pixel);return;}
   const scale=Math.min(w,h)/100;
   ctx.save();ctx.scale(scale,scale);ctx.lineWidth=.85;
   renderers[item.type](ctx,item.variant,tint);

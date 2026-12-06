@@ -59,7 +59,7 @@ test('V0.1 upgrade via the offline resource refresh retains original bytes, edit
       context=await launch();
       page=await context.newPage();
       await page.goto(url);
-      assert.equal(await page.locator('.version').innerText(),'V0.4.1',JSON.stringify(requests));
+      assert.equal(await page.locator('.version').innerText(),'V0.4.2',JSON.stringify(requests));
       await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
       const after=await records();
       assert.deepEqual(after,before);

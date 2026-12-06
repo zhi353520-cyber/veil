@@ -1,3 +1,4 @@
+import {STUDIO_FAMILIES,STUDIO_SCENES,COMPONENTS} from './studio-scenes.mjs';
 import {ARTWORK} from './artwork.mjs';
 import {SCENES} from './creative-scenes.mjs';
 import {makeLayer} from './model.mjs';
@@ -5,7 +6,9 @@ import {makeExtraLayer} from './collage.mjs';
 
 export const PLAYERS = {
   modern:'现代播放器', pocket:'复古随身播放器', cd:'CD 唱片', vinyl:'黑胶唱片',
-  glass:'透明悬浮播放器', minimal:'极简音乐卡片', mp3:'复古 MP3'
+  glass:'透明悬浮播放器', minimal:'极简音乐卡片', mp3:'复古 MP3',
+  native:'Native Now Playing',adaptive:'Adaptive Music',floating:'Floating Glass',mini:'Mini Player',
+  lock:'Lock Screen',album:'Album Poster',editorial:'Editorial Music',digital:'Digital Music'
 };
 
 // Each editorial preset pairs two different compositions and a distinct decorative treatment.
@@ -26,15 +29,16 @@ export const FAMILIES = [
   ['social','SOCIAL GRID','#e2dfda','#4e463f','#a88d78','folio','grid','contact','连续九格','主题印样']
 ].map(([id,label,bg,ink,accent,motif,first,second,title1,title2])=>({
   id,label,bg,ink,accent,motif,designs:[{id:id+'-1',structure:first,title:title1},{id:id+'-2',structure:second,title:title2}]
-}));
+})).concat(STUDIO_FAMILIES);
 
 export function makePlayer(style='modern'){
-  return {...makeExtraLayer('player',''),style,scale:.73,window:[1.5,1],
+  const window=style==='mini'||style==='floating'?[2.65,1]:['native','lock','adaptive','album','editorial','digital'].includes(style)?[4,5]:[1.5,1];
+  return {...makeExtraLayer('player',''),style,scale:.83,window,
     player:{title:'Silver Hours',artist:'VÉIL. Studio',elapsed:'1:22',progress:.36,duration:'3:48',ink:'#262930',background:'#e2e2e4'}};
 }
 
 export function designCollage(edit,family,design,{preview=false}={}){
-  const recipe=SCENES[design.id];
+  const recipe=STUDIO_SCENES[design.id]??SCENES[design.id];
   if(!recipe||!family.designs.some(item=>item.id===design.id))return false;
   const [ratio,bg,specs]=recipe;
   const old=edit.layers.filter(layer=>!layer.templatePart || (!layer.kind&&layer.asset) || layer.locked);
@@ -45,10 +49,10 @@ export function designCollage(edit,family,design,{preview=false}={}){
     const {type,size,sample,player,...props}=spec;
     let layer;
     if(type==='photo'){
-      const current=candidates[photoIndex];
+      const current=spec.linked?null:candidates[photoIndex];
       layer=current??makeLayer(null,photoIndex);
       if(current)used.add(current.id);
-      photoIndex++;
+      if(!spec.linked)photoIndex++;
       layer={...layer,placeholder:true,shape:'rect',material:'无',frame:0,mask:null};
       if(preview)layer.asset=sample;
     }else if(type==='player'){
@@ -57,12 +61,16 @@ export function designCollage(edit,family,design,{preview=false}={}){
     }else{
       layer=makeExtraLayer(type,spec.text??'');
       if(type==='artwork')layer.name=ARTWORK.find(item=>item.id===spec.artwork)?.name??'装饰素材';
+      if(type==='component')layer.name=COMPONENTS[spec.component]??'设计组件';
     }
     return {...layer,...props,scale:size,templatePart:true};
   });
   const remaining=old.filter(layer=>!used.has(layer.id));
   if(layers.length+remaining.length>32)return false;
   edit.bg=bg;edit.ratio=ratio;edit.template=design.id;
+  delete edit.background;
+  if(design.id==='ins-palette')edit.background={mode:'auto',soft:true};
+  if(design.id==='sense-social')edit.grid={count:9,mode:'continuous'};
   if(family.id==='social')edit.grid={count:9,mode:design.id==='social-1'?'continuous':'independent'};
   edit.layers=[...layers,...remaining];
   return true;
@@ -74,6 +82,7 @@ export function customTemplate(edit){
   for(const layer of template.layers){
     delete layer.asset;
     delete layer.cover;
+    delete layer.maskAsset;
     layer.locked=false;
     if(!layer.kind)layer.placeholder=true;
   }
@@ -87,7 +96,7 @@ export function applyCustomTemplate(edit,template){
   let index=0;
   const layers=template.layers.map(restored=>{
     const layer={...structuredClone(restored),id:crypto.randomUUID(),templatePart:true};
-    if(!layer.kind && photos[index]){
+    if(!layer.kind && !layer.linked && photos[index]){
       layer.asset=photos[index].asset;
       used.add(photos[index++].id);
     }
@@ -120,4 +129,9 @@ export function independentCell(edit,index,count){
     return {...layer,x:layer.x*cols-(index-1)%cols,y:layer.y*rows-Math.floor((index-1)/cols),
       scale:Math.min(1.35,layer.scale*Math.min(rows,cols))};
   })};
+}
+
+export function primaryPhoto(edit,assets){
+  const layers=edit.layers.filter(layer=>!layer.kind&&layer.asset&&assets.has(layer.asset));
+  return assets.get((layers.find(layer=>!layer.linked)??layers[0])?.asset)??assets.get(edit.layers.find(layer=>layer.cover)?.cover);
 }

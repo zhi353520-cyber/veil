@@ -79,7 +79,7 @@ test(engine+' mobile layout, calibrated metadata, filters, RGB, '+(offline?'offl
     });
     await page.goto(url);
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-    assert.equal(await page.locator('.version').innerText(),'V0.4.1');
+    assert.equal(await page.locator('.version').innerText(),'V0.4.2');
     const shots=process.env.VEIL_SCREENSHOTS;
     if(shots)await mkdir(shots,{recursive:true});
     const fileData=await page.evaluate(async()=>{

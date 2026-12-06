@@ -1,3 +1,4 @@
+import {PACKS,studioArt,STUDIO_ART} from './studio-stock.mjs';
 import {ARTWORK,drawArtwork} from './artwork.mjs';
 import {IMAGE_TYPES,listLibrary,listCollections,putCollection,updateLibraryItem,storeLibrary,libraryFile,removeCollection,
   removeLibraryItems,backupLibrary,restoreLibrary} from './library.mjs';
@@ -23,7 +24,7 @@ function stockThumbnail(item){
 
 export function createLibraryUI(ui){
   const {el,button,field,select,number,controls,notice,report,showDialog,closeDialog,dialogActions,downloadFile,
-    active,openCanvas,appendFiles,appendStock,readSetting,writeSetting}=ui;
+    active,openCanvas,appendFiles,appendStock,readSetting,writeSetting,packExample}=ui;
   let session=0,activeURLs=[],stockFavorites=[],worker;
   function clear(){
     session++;worker?.terminate();worker=null;
@@ -57,7 +58,7 @@ export function createLibraryUI(ui){
     const stock=mode==='stock';
     const fromStock=button('内置素材',()=>showLibrary('stock')),fromPrivate=button('私人素材',()=>showLibrary('private'));
     fromStock.setAttribute('aria-pressed',String(stock));fromPrivate.setAttribute('aria-pressed',String(!stock));
-    tabs.append(fromStock,fromPrivate,button('Smart Cut',()=>showCut()));
+    tabs.append(fromStock,fromPrivate,button('主题素材包',showPacks),button('Smart Cut',()=>showCut()));
     body.append(tabs);
     actions.append(button('关闭',closeDialog));
     showDialog('素材库',body,actions,'library');
@@ -110,7 +111,7 @@ export function createLibraryUI(ui){
         categories.replaceChildren(chip('全部',!category&&filter==='all',()=>stock?setView('','all'):showLibrary('private')),
           chip('收藏',filter==='favorites',()=>setView('','favorites')),
           chip('最近使用',filter==='recent',()=>setView('','recent')));
-        const groupsList=stock?[...new Set(ARTWORK.map(item=>item.category))].map(name=>({id:name,name})):collections;
+        const groupsList=stock?[...PACKS,...[...new Set(ARTWORK.filter(item=>item.type!=='raster').map(item=>item.category))].map(name=>({id:name,name}))]:collections;
         for(const entry of groupsList){
           const control=chip(entry.name,category===entry.id&&filter==='all',()=>{
             if(stock)setView(entry.id,'all');else showLibrary('private',entry.id);
@@ -121,13 +122,13 @@ export function createLibraryUI(ui){
           }
           categories.append(control);
         }
-        const search=query.value.toLowerCase().trim(),source=stock?ARTWORK:items;
+        const search=query.value.toLowerCase().trim(),source=stock?[...STUDIO_ART,...ARTWORK.filter(item=>item.type!=='raster')]:items;
         const groups=source.filter((item,index)=>{
           if(filter==='favorites'&&!(stock?stockFavorites.includes(item.id):item.favorite))return false;
           if(filter==='recent'&&!recent.includes(namespace+item.id))return false;
-          if(category&&(stock?item.category:item.collection)!==category)return false;
+          if(category&&(stock?!item.packs?.includes(category)&&item.category!==category:item.collection!==category))return false;
           const title=stock?item.name:privateLabel(item,index);
-          return (title+' '+item.name+' '+(item.category??'')).toLowerCase().includes(search);
+          return (title+' '+item.name+' '+(item.category??'')+' '+(item.keywords??'')).toLowerCase().includes(search);
         });
         if(filter==='recent')groups.sort((a,b)=>recent.indexOf(namespace+a.id)-recent.indexOf(namespace+b.id));
         for(const item of groups.slice(0,limit)){
@@ -139,7 +140,11 @@ export function createLibraryUI(ui){
           },'choice');
           selectTile.setAttribute('aria-pressed',String(chosen.has(item.id)));
           if(!stock&&title!==item.name)selectTile.title=item.name;
-          if(stock){
+          if(item.type==='raster'){
+            const img=el('img');img.alt='';img.loading='lazy';
+            img.src=new URL('./assets/objects/'+item.source+'.webp',import.meta.url).href;
+            selectTile.prepend(img);
+          }else if(stock){
             const canvas=el('canvas');canvas.width=canvas.height=256;
             canvas.getContext('2d').drawImage(stockThumbnail(item),0,0);
             selectTile.prepend(canvas);
@@ -159,7 +164,9 @@ export function createLibraryUI(ui){
             }finally{star.disabled=false;}
           }),'collection-fave');
           star.setAttribute('aria-label',(isFavorite()?'取消收藏 ':'收藏 ')+title);
-          card.append(selectTile,star);list.append(card);
+          const detail=button('↗',()=>assetDetail(item,title,stock,()=>showLibrary(mode,collection)),'button secondary asset-view');
+          detail.setAttribute('aria-label','放大查看 '+title);
+          card.append(selectTile,star,detail);list.append(card);
         }
         if(!groups.length)list.append(el('p','没有符合条件的素材。'));
         else if(groups.length>limit)list.append(button('显示更多素材',()=>{limit+=24;draw();}));
@@ -240,6 +247,46 @@ export function createLibraryUI(ui){
       }
       query.oninput=()=>{limit=20;draw();};draw();
     }catch(error){report(error);}
+  }
+
+  function showPacks(){
+    clear();
+    const body=el('div'),actions=dialogActions();
+    for(const pack of PACKS){
+      const row=el('div',undefined,'theme-pack'),cover=el('img'),title=el('div');
+      const stockItem=STUDIO_ART.find(item=>item.id===pack.cover);
+      cover.alt='';cover.loading='lazy';cover.src=new URL('./assets/objects/'+stockItem.source+'.webp',import.meta.url).href;
+      title.append(el('strong',pack.name),el('p',pack.note));
+      const buttons=el('div');
+      buttons.append(button('浏览',()=>showLibrary('stock',pack.id),'choice'),button('成品',()=>packExample(pack.scene),'choice'));
+      row.append(cover,title,buttons);body.append(row);
+    }
+    actions.append(button('返回素材库',()=>showLibrary()),button('关闭',closeDialog));
+    showDialog('主题素材包',body,actions,'library');
+  }
+
+  async function assetDetail(item,title,stock,back){
+    const body=el('div',undefined,'asset-detail'),actions=dialogActions();
+    if(item.type==='raster'){
+      const img=el('img');img.alt=title;
+      const source=await studioArt(item);
+      if(source){img.src=source.src;body.append(img);}
+    }else if(stock){
+      const canvas=el('canvas');canvas.width=canvas.height=500;
+      const ctx=canvas.getContext('2d');ctx.translate(250,250);drawArtwork(ctx,item.id,480,480,null);body.append(canvas);
+    }else{
+      const img=el('img');img.alt=title;img.src=urlFor(await libraryFile(item));body.append(img);
+    }
+    actions.append(button('返回素材库',back),button('添加到画布',async()=>{
+      try{
+        if(!active())openCanvas();
+        if(stock)appendStock([item]);else await appendFiles([await libraryFile(item)]);
+        const recent=await readSetting('library-recent')??[],key=(stock?'stock:':'private:')+item.id;
+        await writeSetting('library-recent',[key,...recent.filter(value=>value!==key)].slice(0,60));
+        closeDialog();
+      }catch(error){report(error);}
+    },'button primary'));
+    showDialog(title,body,actions,'library');
   }
 
   function confirm(title,message,commit,back){

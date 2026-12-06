@@ -1,4 +1,4 @@
-const KEYS=['stairs','lily','metal','rain'];
+const KEYS=['stairs','lily','metal','rain','sense-portrait','sense-bag','sense-coffee','sense-rain'];
 let samples;
 export function studioSamples(){
   samples??=Promise.all(KEYS.map(async name=>{

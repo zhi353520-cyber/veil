@@ -22,8 +22,8 @@ import {FAMILIES,designCollage,customTemplate,applyCustomTemplate,gridPlan,indep
 import {DEFAULT_COLLAGE} from '../app/model.mjs';
 import {zipImages} from '../app/zip.mjs';
 
-test('all 28 templates have distinct pairs and preserve imported and locked photos',()=>{
-  assert.equal(FAMILIES.length,14);
+test('all 51 templates keep original layers and preserve imported and locked photos',()=>{
+  assert.equal(FAMILIES.length,16);
   const ids=new Set();
   for(const family of FAMILIES){
     const signatures=[];
@@ -39,10 +39,10 @@ test('all 28 templates have distinct pairs and preserve imported and locked phot
       assert.ok(applyCustomTemplate(target,customTemplate(edit)));
       assert.equal(target.layers.filter(layer=>layer.asset==='replacement').length,1);
     }
-    assert.notDeepEqual(...signatures);
+    if(signatures.length===2)assert.notDeepEqual(...signatures);
   }
-  assert.equal(ids.size,28);
-  assert.equal(Object.keys(PLAYERS).length,7);
+  assert.equal(ids.size,51);
+  assert.equal(Object.keys(PLAYERS).length,15);
   assert.equal(makePlayer('cd').style,'cd');
 });
 
@@ -74,7 +74,7 @@ test('edge-connected white is removed, enclosed white artwork and translucent ri
   assert.ok(alpha(13,8)>0&&alpha(13,8)<128);
   assert.equal(splitComponents(result.data,width,height,{join:3}).length,2);
   assert.equal(gridBoxes(result.data,width,height,2,3,true).length,6);
-  assert.equal(ARTWORK.length,75);
+  assert.equal(ARTWORK.length,102);
   assert.equal(new Set(ARTWORK.map(item=>item.id)).size,ARTWORK.length);
 });
 

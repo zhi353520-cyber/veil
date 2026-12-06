@@ -1,3 +1,6 @@
+import {drawComponent,drawPalette} from './studio-render.mjs';
+import {colorsFor,softImage,coverImage,blendColor,contrast} from './chroma.mjs';
+import {primaryPhoto} from './creative.mjs';
 import {drawArtwork} from './artwork.mjs';
 import {drawMotif,drawPlayer} from './creative-render.mjs';
 import {FONTS,layerDimensions,photoWindow} from './collage.mjs';
@@ -401,7 +404,8 @@ function photoOutline(ctx,layer,w,h){
   else if(layer.shape==='polygon'&&layer.mask?.length>=3){
     layer.mask.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));
     ctx.closePath();
-  }else ctx.rect(-w/2,-h/2,w,h);
+  }else if(layer.rounding)ctx.roundRect(-w/2,-h/2,w,h,Math.min(w,h)*layer.rounding);
+  else ctx.rect(-w/2,-h/2,w,h);
 }
 
 let shadowCanvas;
@@ -410,10 +414,14 @@ function drawPhotoPixels(ctx,photo,layer,w,h,exporting){
   photoOutline(ctx,layer,w,h);ctx.clip('evenodd');
   ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
   if(photo){
-    const input=exporting?photo.image:collageSource(photo);
-    const inputWidth=exporting?photo.width:input.width,inputHeight=exporting?photo.height:input.height;
+    const decoded=exporting?photo.image:collageSource(photo);
+    const input=layer.blur?softImage(decoded,decoded.width,decoded.height,layer.blur):decoded;
+    const inputWidth=input.width,inputHeight=input.height;
     const [sx,sy,sw,sh]=photoWindow(layer,inputWidth,inputHeight,w,h);
+    ctx.save();ctx.rotate((layer.innerAngle??0)*Math.PI/180);
     ctx.drawImage(input,sx,sy,sw,sh,-w/2,-h/2,w,h);
+    ctx.restore();
+    if(layer.coverWash){ctx.fillStyle=layer.coverWash;ctx.fillRect(-w/2,-h/2,w,h);}
   }else{
     ctx.fillStyle='#7c899a68';ctx.fillRect(-w/2,-h/2,w,h);
     ctx.fillStyle='#f8fbff8a';ctx.fillRect(-w*.31,h*.23,w*.62,Math.max(1,h*.015));
@@ -435,12 +443,53 @@ function drawShadowedPhoto(ctx,photo,layer,w,h,exporting){
   ctx.drawImage(shadowCanvas,-w/2,-h/2,w,h);
 }
 
+function drawBackground(ctx,edit,primary,w,h){
+  const background=edit.background;
+  if(background?.mode==='transparent')return;
+  ctx.save();
+  const {mode='solid',angle=55,opacity=1}=background??{};
+  ctx.globalAlpha*=opacity;
+  const natural=mode==='auto'?colorsFor([primary],5):[];
+  const tones=natural.length?natural:[edit.bg];
+  if(mode==='photo'&&primary){
+    ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+    coverImage(ctx,softImage(primary.image,primary.width,primary.height,background.blur??.55),0,0,w,h);
+    ctx.restore();
+  }else if(['linear','radial','mesh','soft','auto'].includes(mode)){
+    const values=mode==='auto'?Array.from(new Set([blendColor(tones[0],edit.bg,.29),...tones])).slice(0,5):
+      (background.stops?.map(stop=>stop.color)??[edit.bg,'#86798e']);
+    const positions=background.stops??[];
+    if(mode==='mesh'||mode==='soft'){
+      ctx.fillStyle=values[0];ctx.fillRect(0,0,w,h);
+      values.slice(1).forEach((color,index)=>{
+        const x=(index%2?.18:.82)*w,y=(index%3)*h*.46;
+        const fill=ctx.createRadialGradient(x,y,0,x,y,Math.hypot(w,h)*(mode==='soft'?.64:.52));
+        fill.addColorStop(0,color+(mode==='soft'?'90':'ed'));fill.addColorStop(1,color+'00');
+        ctx.fillStyle=fill;ctx.fillRect(0,0,w,h);
+      });
+    }else{
+      const radians=angle*Math.PI/180,cx=w/2,cy=h/2;
+      const dx=Math.cos(radians)*cx,dy=Math.sin(radians)*cy;
+      const fill=mode==='radial'?ctx.createRadialGradient(cx,cy,0,cx,cy,Math.hypot(w,h)/2):ctx.createLinearGradient(cx-dx,cy-dy,cx+dx,cy+dy);
+      values.forEach((color,index)=>fill.addColorStop(mode==='auto'?index/Math.max(1,values.length-1):positions[index]?.at??index/Math.max(1,values.length-1),color));
+      ctx.fillStyle=fill;ctx.fillRect(0,0,w,h);
+    }
+  }else{
+    ctx.fillStyle=edit.bg;ctx.fillRect(0,0,w,h);
+    if(mode==='texture'){
+      ctx.translate(w/2,h/2);drawArtwork(ctx,background.artwork??'atelier-2',w*1.22,h*1.22,background.tint);
+    }
+  }
+  ctx.restore();
+}
+
 function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=false}={}){
-  ctx.fillStyle=edit.bg;
-  ctx.fillRect(0,0,width,height);
+  const primary=primaryPhoto(edit,assets)??assets.get(edit.socialSource);
+  const photos=[...new Set(edit.layers.map(layer=>assets.get(layer.asset)).filter(Boolean))];
+  drawBackground(ctx,edit,primary,width,height);
   for(const layer of edit.layers){
     if(layer.hidden)continue;
-    const photo=assets.get(layer.asset);
+    const photo=assets.get(layer.asset)??(layer.linked?primary:undefined);
     if(!photo&&!layer.kind&&!placeholder&&(!layer.placeholder||exporting))continue;
     const [w,h]=layerBox(layer,photo,width,height);
     ctx.save();
@@ -453,10 +502,20 @@ function drawCollage(ctx,edit,assets,width,height,{placeholder=false,exporting=f
       ctx.shadowColor='#17141d98';ctx.shadowBlur=size*.85;ctx.shadowOffsetY=size*.32;
       ctx.shadowOffsetX=size*.10;
     }
-    if(layer.kind==='text')drawText(ctx,layer,w,h);
-    else if(layer.kind==='artwork')drawArtwork(ctx,layer.artwork,w,h,layer.tint);
+    if(layer.kind)ctx.scale(layer.flipX?-1:1,layer.flipY?-1:1);
+    if(layer.kind==='palette'){
+      const colors=layer.colors??colorsFor(layer.variant==='together'?photos:[photo??primary],layer.count??6);
+      drawPalette(ctx,layer,w,h,colors);
+    }else if(layer.kind==='component')drawComponent(ctx,layer,w,h,primary);
+    else if(layer.kind==='text'){
+      if(edit.background?.mode==='auto'&&edit.template==='ins-palette'&&layer.ink==='#fcf6eb'){
+        const first=colorsFor([primary],6)[0];
+        drawText(ctx,{...layer,ink:contrast(blendColor(first??edit.bg,edit.bg,.29))},w,h);
+      }else drawText(ctx,layer,w,h);
+    }
+    else if(layer.kind==='artwork')drawArtwork(ctx,layer.artwork,w,h,layer.tint,layer.pixel);
     else if(layer.kind==='motif')drawMotif(ctx,layer,w,h);
-    else if(layer.kind==='player')drawPlayer(ctx,layer,assets.get(layer.cover),w,h);
+    else if(layer.kind==='player')drawPlayer(ctx,layer,assets.get(layer.cover)??(layer.templatePart?primary:undefined),w,h);
     else if(layer.kind==='material')drawMaterial(ctx,layer.material,w,h);
     else {
       if(layer.frame>0){
@@ -500,9 +559,9 @@ export function renderTo(canvas,project,assets,width,height,{original=false,expo
   }
 }
 
-export function renderCollageSlice(canvas,edit,assets,plan,region){
+export function renderCollageSlice(canvas,edit,assets,plan,region,{exporting=true}={}){
   canvas.width=region.width;canvas.height=region.height;
   const ctx=canvas.getContext('2d');
   ctx.translate(-region.x,-region.y);
-  drawCollage(ctx,edit,assets,plan.width,plan.height,{exporting:true});
+  drawCollage(ctx,edit,assets,plan.width,plan.height,{exporting});
 }
